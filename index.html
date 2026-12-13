@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0c0914">
+
+    <title>JosJis Staking | JJS Web3</title>
+
+    <meta
+        name="description"
+        content="Official JosJis Staking Application. Connect your Web3 wallet and manage JJS staking positions on Polygon Mainnet."
+    >
+
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://staking.josjis.dev/">
+
+    <link rel="icon" href="https://josjis.dev/assets/images/josjis-logo.jpg">
+    <link rel="apple-touch-icon" href="https://josjis.dev/assets/images/josjis-logo.jpg">
+
+    <link
+        rel="stylesheet"
+        href="https://josjis.dev/assets/css/shared-layout.css"
+    >
+
+    <link rel="stylesheet" href="./assets/css/staking.css">
+
+    <script type="module" src="https://josjis.dev/assets/js/header.js"></script>
+    <script type="module" src="https://josjis.dev/assets/js/footer.js"></script>
+    <script type="module" src="https://josjis.dev/assets/js/components.js"></script>
+</head>
+
+<body>
+
+    <div data-josjis-header></div>
+
+    <main id="stakingApp" class="staking-page">
+
+        <section class="staking-hero">
+            <div class="staking-container">
+
+                <div class="staking-label">
+                    <span class="status-indicator"></span>
+                    Polygon Mainnet
+                </div>
+
+                <h1>JosJis Staking</h1>
+
+                <p>
+                    Stake JJS tokens and manage your staking positions
+                    through the JosJis decentralized application.
+                </p>
+
+                <div class="staking-hero-actions">
+                    <button
+                        type="button"
+                        id="connectWalletButton"
+                        class="staking-button staking-button-primary"
+                    >
+                        Connect Wallet
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+        <section class="staking-dashboard">
+            <div class="staking-container">
+
+                <div class="staking-section-heading">
+                    <h2>Staking Dashboard</h2>
+                    <p>
+                        View your wallet information and staking activity.
+                    </p>
+                </div>
+
+                <div id="walletStatus" class="staking-wallet-status">
+                    Wallet not connected
+                </div>
+
+                <div class="staking-grid">
+
+                    <article class="staking-card">
+                        <span class="staking-card-label">Wallet Address</span>
+                        <strong id="walletAddress">Not connected</strong>
+                    </article>
+
+                    <article class="staking-card">
+                        <span class="staking-card-label">JJS Balance</span>
+                        <strong id="tokenBalance">-- JJS</strong>
+                    </article>
+
+                    <article class="staking-card">
+                        <span class="staking-card-label">Active Positions</span>
+                        <strong id="activePositions">--</strong>
+                    </article>
+
+                </div>
+
+                <section class="staking-content-card">
+                    <div class="staking-section-heading">
+                        <h2>Available Staking Options</h2>
+                        <p>
+                            Review the available staking options before
+                            creating a position.
+                        </p>
+                    </div>
+
+                    <div id="stakingOptions">
+                        <p class="staking-loading">
+                            Loading staking options...
+                        </p>
+                    </div>
+                </section>
+
+                <section class="staking-content-card">
+                    <div class="staking-section-heading">
+                        <h2>My Staking Positions</h2>
+                        <p>
+                            View and manage your existing staking positions.
+                        </p>
+                    </div>
+
+                    <div id="stakingPositions">
+                        <p class="staking-loading">
+                            Connect your wallet to view staking positions.
+                        </p>
+                    </div>
+                </section>
+
+                <div
+                    id="stakingStatus"
+                    class="staking-status"
+                    role="status"
+                    aria-live="polite"
+                ></div>
+
+            </div>
+        </section>
+
+        <section class="staking-information">
+            <div class="staking-container">
+                <h2>About JosJis Staking</h2>
+
+                <p>
+                    JosJis Staking provides a decentralized interface
+                    for interacting with the official JosJis staking
+                    smart contract on Polygon Mainnet.
+                </p>
+
+                <p>
+                    Always review transaction details in your wallet
+                    before confirming blockchain interactions.
+                </p>
+
+                <a
+                    href="https://polygonscan.com/address/0x9b196084F6650bf5A1f38d2Abc0f93358Dc31382"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    View Staking Contract
+                </a>
+            </div>
+        </section>
+
+    </main>
+
+    <div data-josjis-footer></div>
+
+    <script type="module" src="./assets/js/staking.js"></script>
+
+</body>
+</html>
