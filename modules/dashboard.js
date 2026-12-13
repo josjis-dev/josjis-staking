@@ -3,24 +3,23 @@
  * ============================================================
  * PROJECT: JOSJIS
  * MODULE: STAKING DASHBOARD
- * FILE: member/staking/modules/dashboard.js
- * NETWORK: Polygon Mainnet
+ * FILE: modules/dashboard.js
  * ============================================================
  *
  * PURPOSE:
- * Retrieves and prepares staking dashboard information.
+ * Retrieves, processes, and formats staking dashboard data.
  *
  * RESPONSIBILITIES:
  * 1. Retrieve the user's JJS token balance.
  * 2. Retrieve global staking contract statistics.
- * 3. Retrieve the user's complete staking positions.
+ * 3. Retrieve the user's staking positions.
  * 4. Calculate user staking summaries.
  * 5. Handle read failures independently.
  * 6. Provide formatted dashboard data.
  * 7. Clear dashboard values when the wallet disconnects.
  *
  * ARCHITECTURE:
- * - Contracts module handles token and staking reads.
+ * - Contracts module handles blockchain reads.
  * - Positions module handles position discovery and summaries.
  * - Helpers module handles display formatting.
  * - Config module provides centralized staking settings.
@@ -32,50 +31,41 @@
  * ============================================================
  */
 
-// ============================================================
-// 1. IMPORT STAKING CONTRACT READS
-// ============================================================
-
 import {
     getJJSBalance,
     getStakingStatus
 } from "./contracts.js";
 
-// ============================================================
-// 2. IMPORT POSITION MANAGEMENT
-// ============================================================
-
 import {
     getPositionSummary
 } from "./positions.js";
-
-// ============================================================
-// 3. IMPORT HELPERS
-// ============================================================
 
 import {
     formatJJS,
     getErrorMessage
 } from "./helpers.js";
 
-// ============================================================
-// 4. IMPORT CENTRALIZED STAKING CONFIGURATION
-// ============================================================
-
 import {
     CONFIG
 } from "./config.js";
 
 // ============================================================
-// 5. CREATE EMPTY DASHBOARD DATA
+// 1. VALIDATE INPUT
 // ============================================================
 
-/**
- * Creates an empty dashboard data structure.
- *
- * @param {string} walletAddress - Wallet address.
- * @returns {object} Empty dashboard data.
- */
+function validateWalletAddress(walletAddress) {
+    if (
+        typeof walletAddress !== "string" ||
+        !/^0x[a-fA-F0-9]{40}$/.test(walletAddress)
+    ) {
+        throw new Error("A valid wallet address is required.");
+    }
+}
+
+// ============================================================
+// 2. CREATE EMPTY DASHBOARD DATA
+// ============================================================
+
 function createEmptyDashboardData(walletAddress) {
     return {
         walletAddress,
@@ -121,25 +111,11 @@ function createEmptyDashboardData(walletAddress) {
 }
 
 // ============================================================
-// 6. LOAD DASHBOARD OVERVIEW
+// 3. LOAD DASHBOARD OVERVIEW
 // ============================================================
 
-/**
- * Loads the user's token balance and global staking statistics.
- *
- * Position history is intentionally excluded from this operation.
- * This allows the main dashboard to display its primary data
- * without waiting for historical event scanning.
- *
- * @param {string} walletAddress - Wallet address.
- * @returns {Promise<object>} Dashboard overview data.
- */
 export async function loadDashboardOverview(walletAddress) {
-    if (!walletAddress) {
-        throw new Error(
-            "Wallet address is required."
-        );
-    }
+    validateWalletAddress(walletAddress);
 
     const data = createEmptyDashboardData(walletAddress);
 
@@ -156,13 +132,27 @@ export async function loadDashboardOverview(walletAddress) {
     // --------------------------------------------------------
 
     if (balanceResult.status === "fulfilled") {
-        data.balance = balanceResult.value;
+        try {
+            if (typeof balanceResult.value !== "bigint") {
+                throw new Error("Invalid token balance response.");
+            }
 
-        data.balanceFormatted = formatJJS(
-            balanceResult.value
-        );
+            data.balance = balanceResult.value;
 
-        data.balanceLoaded = true;
+            data.balanceFormatted = formatJJS(
+                balanceResult.value
+            );
+
+            data.balanceLoaded = true;
+
+        } catch (error) {
+            data.balanceError = getErrorMessage(error);
+
+            console.error(
+                "[Dashboard] Invalid JJS balance:",
+                error
+            );
+        }
 
     } else {
         data.balanceError = getErrorMessage(
@@ -180,35 +170,57 @@ export async function loadDashboardOverview(walletAddress) {
     // --------------------------------------------------------
 
     if (stakingResult.status === "fulfilled") {
-        const status = stakingResult.value;
+        try {
+            const status = stakingResult.value;
 
-        data.stakingPaused = status.paused;
+            if (!status || typeof status !== "object") {
+                throw new Error("Invalid staking status response.");
+            }
 
-        data.availableRewards =
-            status.availableRewards;
+            const requiredValues = [
+                status.availableRewards,
+                status.totalStaked,
+                status.totalReservedRewards,
+                status.nextPositionId
+            ];
 
-        data.availableRewardsFormatted = formatJJS(
-            status.availableRewards
-        );
+            if (
+                requiredValues.some(
+                    value => typeof value !== "bigint"
+                )
+            ) {
+                throw new Error("Invalid staking statistics.");
+            }
 
-        data.totalStaked =
-            status.totalStaked;
+            data.stakingPaused = Boolean(status.paused);
 
-        data.totalStakedFormatted = formatJJS(
-            status.totalStaked
-        );
+            data.availableRewards = status.availableRewards;
+            data.availableRewardsFormatted = formatJJS(
+                status.availableRewards
+            );
 
-        data.totalReservedRewards =
-            status.totalReservedRewards;
+            data.totalStaked = status.totalStaked;
+            data.totalStakedFormatted = formatJJS(
+                status.totalStaked
+            );
 
-        data.totalReservedRewardsFormatted = formatJJS(
-            status.totalReservedRewards
-        );
+            data.totalReservedRewards = status.totalReservedRewards;
+            data.totalReservedRewardsFormatted = formatJJS(
+                status.totalReservedRewards
+            );
 
-        data.nextPositionId =
-            status.nextPositionId;
+            data.nextPositionId = status.nextPositionId;
 
-        data.stakingStatusLoaded = true;
+            data.stakingStatusLoaded = true;
+
+        } catch (error) {
+            data.stakingStatusError = getErrorMessage(error);
+
+            console.error(
+                "[Dashboard] Invalid staking status:",
+                error
+            );
+        }
 
     } else {
         data.stakingStatusError = getErrorMessage(
@@ -230,27 +242,14 @@ export async function loadDashboardOverview(walletAddress) {
 }
 
 // ============================================================
-// 7. LOAD USER POSITIONS
+// 4. LOAD USER POSITIONS
 // ============================================================
 
-/**
- * Loads the user's complete staking position history.
- *
- * This operation runs independently from dashboard overview.
- *
- * @param {string} walletAddress - Wallet address.
- * @param {number|string} fromBlock - Starting block.
- * @returns {Promise<object>} User position summary.
- */
 export async function loadDashboardPositions(
     walletAddress,
     fromBlock = CONFIG.deploymentBlock
 ) {
-    if (!walletAddress) {
-        throw new Error(
-            "Wallet address is required."
-        );
-    }
+    validateWalletAddress(walletAddress);
 
     return getPositionSummary(
         walletAddress,
@@ -259,23 +258,15 @@ export async function loadDashboardPositions(
 }
 
 // ============================================================
-// 8. LOAD COMPLETE DASHBOARD
+// 5. LOAD COMPLETE DASHBOARD
 // ============================================================
 
-/**
- * Loads all dashboard information for legacy integrations.
- *
- * The main controller should prefer loadDashboardOverview()
- * and loadDashboardPositions() separately.
- *
- * @param {string} walletAddress - Wallet address.
- * @param {number|string} fromBlock - Starting block.
- * @returns {Promise<object>} Complete dashboard data.
- */
 export async function loadDashboardData(
     walletAddress,
     fromBlock = CONFIG.deploymentBlock
 ) {
+    validateWalletAddress(walletAddress);
+
     const data = await loadDashboardOverview(
         walletAddress
     );
@@ -286,29 +277,17 @@ export async function loadDashboardData(
             fromBlock
         );
 
-        data.userTotalStaked =
-            summary.totalStaked;
+        data.userTotalStaked = summary.totalStaked;
+        data.userTotalStakedFormatted = summary.totalStakedFormatted;
 
-        data.userTotalStakedFormatted =
-            summary.totalStakedFormatted;
+        data.userTotalRewards = summary.totalRewards;
+        data.userTotalRewardsFormatted = summary.totalRewardsFormatted;
 
-        data.userTotalRewards =
-            summary.totalRewards;
+        data.totalPositions = summary.totalPositions;
+        data.totalWithdrawn = summary.totalWithdrawn;
+        data.totalClaimed = summary.totalClaimed;
 
-        data.userTotalRewardsFormatted =
-            summary.totalRewardsFormatted;
-
-        data.totalPositions =
-            summary.totalPositions;
-
-        data.totalWithdrawn =
-            summary.totalWithdrawn;
-
-        data.totalClaimed =
-            summary.totalClaimed;
-
-        data.positions =
-            summary.positions;
+        data.positions = summary.positions;
 
         data.positionsLoaded = true;
 
@@ -331,18 +310,9 @@ export async function loadDashboardData(
 }
 
 // ============================================================
-// 9. RENDER DASHBOARD
+// 6. RENDER DASHBOARD
 // ============================================================
 
-/**
- * Updates dashboard elements using retrieved data.
- *
- * Optional DOM elements are supported.
- *
- * @param {object} elements - Dashboard DOM elements.
- * @param {object} data - Dashboard data.
- * @returns {void}
- */
 export function renderDashboard(elements, data) {
     if (!elements || !data) {
         return;
@@ -352,14 +322,10 @@ export function renderDashboard(elements, data) {
         balance: data.balanceFormatted,
         totalStaked: data.totalStakedFormatted,
         availableRewards: data.availableRewardsFormatted,
-        totalReservedRewards:
-            data.totalReservedRewardsFormatted,
+        totalReservedRewards: data.totalReservedRewardsFormatted,
 
-        userTotalStaked:
-            data.userTotalStakedFormatted,
-
-        userTotalRewards:
-            data.userTotalRewardsFormatted,
+        userTotalStaked: data.userTotalStakedFormatted,
+        userTotalRewards: data.userTotalRewardsFormatted,
 
         totalPositions: String(data.totalPositions),
         totalWithdrawn: String(data.totalWithdrawn),
@@ -383,15 +349,9 @@ export function renderDashboard(elements, data) {
 }
 
 // ============================================================
-// 10. CLEAR DASHBOARD
+// 7. CLEAR DASHBOARD
 // ============================================================
 
-/**
- * Clears dashboard values when the wallet disconnects.
- *
- * @param {object} elements - Dashboard DOM elements.
- * @returns {void}
- */
 export function clearDashboard(elements) {
     if (!elements) {
         return;
