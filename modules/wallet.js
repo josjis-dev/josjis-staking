@@ -3,7 +3,7 @@
  * ============================================================
  * PROJECT: JOSJIS
  * MODULE: STAKING WALLET
- * FILE: member/staking/modules/wallet.js
+ * FILE: modules/wallet.js
  * NETWORK: Polygon Mainnet
  * ============================================================
  *
@@ -13,8 +13,8 @@
  *
  * CORE INTEGRATION:
  * - Wallet Manager handles the shared AppKit wallet session.
- * - Transaction Manager discovers and manages EVM providers.
- * - Transaction Manager creates BrowserProvider instances and signers.
+ * - Transaction Manager manages EVM providers and signers.
+ * - Transaction Manager creates BrowserProvider instances.
  *
  * RESPONSIBILITIES:
  * - Synchronize the AppKit wallet session.
@@ -29,9 +29,7 @@
  * - JosJis Core: Shared wallet and transaction infrastructure.
  * - Staking Config: Contract addresses and ABI definitions.
  *
- * IMPORTANT:
  * This module does not create an independent wallet connection.
- * It reuses the shared Reown AppKit instance and JosJis Core.
  * ============================================================
  */
 
@@ -42,7 +40,7 @@
 import {
     configReady,
     getConfig
-} from "../../../config/config-loader.js";
+} from "https://josjis.dev/config/config-loader.js";
 
 await configReady;
 
@@ -52,12 +50,6 @@ const APP_CONFIG = getConfig();
 // 2. EXTERNAL DEPENDENCIES
 // ============================================================
 
-/**
- * Loads ethers from the centrally configured dependency source.
- *
- * Contract:
- * Creates token and staking contract instances.
- */
 const {
     Contract
 } = await import(
@@ -71,7 +63,7 @@ const {
 import {
     Wallet,
     Transaction
-} from "../../../assets/js/core/index.js";
+} from "https://josjis.dev/assets/js/core/index.js";
 
 // ============================================================
 // 4. STAKING CONFIGURATION
@@ -87,36 +79,20 @@ import {
 // 5. WALLET STATE
 // ============================================================
 
-/**
- * Stores the current wallet provider references.
- */
 let walletProvider = null;
 let rawWalletProvider = null;
 
-/**
- * Stores the local references to the Core-managed
- * BrowserProvider and wallet signer.
- */
 let browserProvider = null;
 let walletSigner = null;
 
-/**
- * Stores the synchronized wallet account information.
- */
 let walletAddress = null;
 let walletChainId = null;
 
-/**
- * Stores AppKit subscription cleanup functions.
- */
 let providerUnsubscribe = null;
 let accountUnsubscribe = null;
 let networkUnsubscribe = null;
 let stateUnsubscribe = null;
 
-/**
- * Prevents duplicate provider initialization operations.
- */
 let providerInitialization = null;
 
 // ============================================================
@@ -149,7 +125,6 @@ function isUniversalProvider(provider) {
  *
  * @param {object} provider - Wallet provider to validate.
  * @returns {boolean} True if the provider is valid.
- * @throws {Error} If the provider is unavailable or invalid.
  */
 export function validateWalletProvider(provider) {
     if (!provider) {
@@ -173,9 +148,6 @@ export function validateWalletProvider(provider) {
 
 /**
  * Synchronizes local provider references with JosJis Core.
- *
- * Transaction Manager remains the owner of the actual provider,
- * BrowserProvider, and signer instances.
  */
 function syncCoreProviderReferences() {
     walletProvider = Transaction.getWalletProvider();
@@ -185,8 +157,6 @@ function syncCoreProviderReferences() {
 
 /**
  * Invalidates local BrowserProvider and signer references.
- *
- * The actual provider lifecycle remains managed by Transaction Manager.
  */
 function invalidateLocalSignerReferences() {
     browserProvider = null;
@@ -199,8 +169,6 @@ function invalidateLocalSignerReferences() {
 
 /**
  * Registers an AppKit or EIP-1193 provider through JosJis Core.
- *
- * Transaction Manager handles provider normalization and caching.
  *
  * @param {object} provider - Original or Core-managed provider.
  * @returns {boolean} True if the provider was registered.
@@ -221,7 +189,9 @@ export function setWalletProvider(provider) {
 
     const previousProvider = currentCoreProvider;
 
-    Transaction.setWalletProvider(provider);
+    if (!alreadyCoreProvider) {
+        Transaction.setWalletProvider(provider);
+    }
 
     walletProvider = Transaction.getWalletProvider();
 
@@ -348,8 +318,6 @@ export function syncAppKitAccount(accountAddress = null) {
 /**
  * Initializes the wallet provider through JosJis Core.
  *
- * Provider discovery is managed by Transaction Manager.
- *
  * @returns {Promise<object|null>} Initialized Core wallet provider.
  */
 export async function initializeWalletProvider() {
@@ -359,10 +327,6 @@ export async function initializeWalletProvider() {
 
     providerInitialization = (async () => {
         try {
-            /*
-             * First reuse an existing Core provider.
-             */
-
             const existingProvider =
                 Transaction.getWalletProvider();
 
@@ -371,10 +335,6 @@ export async function initializeWalletProvider() {
 
                 return walletProvider;
             }
-
-            /*
-             * Ask Transaction Manager to discover the provider.
-             */
 
             browserProvider =
                 await Transaction.getBrowserProvider();
@@ -435,15 +395,9 @@ export function subscribeWalletProvider(
     const unsubscribe = Wallet.subscribeProviders(
         providers => {
             const provider =
-                providers?.eip155 ||
-                providers?.["eip155"] ||
-                null;
+                providers?.eip155 || null;
 
-            if (!subscriptionActive) {
-                return;
-            }
-
-            if (!provider) {
+            if (!subscriptionActive || !provider) {
                 return;
             }
 
@@ -477,15 +431,8 @@ export function subscribeWalletProvider(
         providerUnsubscribe = null;
     };
 
-    /*
-     * Initialize the provider already available in AppKit.
-     */
-
     initializeWalletProvider().then(provider => {
-        if (
-            provider &&
-            subscriptionActive
-        ) {
+        if (provider && subscriptionActive) {
             callback(provider, null);
         }
     }).catch(error => {
@@ -661,8 +608,6 @@ export function initializeWalletListeners(
 /**
  * Retrieves the shared BrowserProvider from JosJis Core.
  *
- * If a provider is supplied, it is registered first.
- *
  * @param {object} provider - Optional provider to register first.
  * @returns {Promise<object>} Core BrowserProvider.
  */
@@ -701,9 +646,6 @@ export async function createBrowserProvider(
 
 /**
  * Retrieves the connected wallet address.
- *
- * The EVM provider is preferred when available.
- * The shared AppKit account is used as a fallback.
  *
  * @param {object} provider - Optional wallet provider.
  * @returns {Promise<string>} Connected wallet address.
@@ -748,9 +690,6 @@ export async function getConnectedAddress(
 /**
  * Retrieves the wallet signer through JosJis Core.
  *
- * Transaction Manager handles provider discovery,
- * BrowserProvider creation, and signer validation.
- *
  * @param {object} provider - Optional provider to register first.
  * @returns {Promise<object>} Connected wallet signer.
  */
@@ -759,10 +698,6 @@ export async function getWalletSigner(provider = null) {
         setWalletProvider(provider);
     }
 
-    /*
-     * Ensure a Core-managed EVM provider is available.
-     */
-
     walletProvider =
         Transaction.getWalletProvider();
 
@@ -770,18 +705,26 @@ export async function getWalletSigner(provider = null) {
         await initializeWalletProvider();
     }
 
-    /*
-     * Retrieve the signer through Transaction Manager.
-     */
-
     walletSigner =
         await Transaction.getWalletSigner();
+
+    if (!walletSigner) {
+        throw new Error(
+            "JosJis Core wallet signer is unavailable."
+        );
+    }
 
     walletProvider =
         Transaction.getWalletProvider();
 
     browserProvider =
         await Transaction.getBrowserProvider();
+
+    if (!browserProvider) {
+        throw new Error(
+            "JosJis Core BrowserProvider is unavailable."
+        );
+    }
 
     walletAddress =
         await walletSigner.getAddress();
@@ -800,12 +743,6 @@ export async function getWalletSigner(provider = null) {
 
 /**
  * Creates staking-specific contracts using the Core-managed signer.
- *
- * Validation:
- * - Requires a connected AppKit account.
- * - Requires Polygon Mainnet.
- * - Requires a valid EVM provider.
- * - Requires the signer to match the AppKit account.
  *
  * @returns {Promise<object>} Provider, signer, address, and contracts.
  */
@@ -827,10 +764,6 @@ export async function getSignerContracts() {
             "Please switch your wallet to Polygon Mainnet."
         );
     }
-
-    /*
-     * Retrieve the signer through Transaction Manager.
-     */
 
     const signer = await getWalletSigner();
 
@@ -859,10 +792,6 @@ export async function getSignerContracts() {
             "Wallet account mismatch. Reconnect your wallet."
         );
     }
-
-    /*
-     * Create staking contracts using the validated signer.
-     */
 
     const tokenContract = new Contract(
         CONFIG.tokenAddress,
@@ -988,10 +917,6 @@ export async function checkWalletConnection() {
             );
         }
 
-        /*
-         * Initialize the EVM provider through Core.
-         */
-
         const provider =
             walletProvider ||
             await initializeWalletProvider();
@@ -1004,10 +929,6 @@ export async function checkWalletConnection() {
 
         validateWalletProvider(provider);
 
-        /*
-         * Verify the provider account against AppKit.
-         */
-
         const address =
             await getConnectedAddress(provider);
 
@@ -1019,10 +940,6 @@ export async function checkWalletConnection() {
                 "Wallet account mismatch."
             );
         }
-
-        /*
-         * Verify the active provider network.
-         */
 
         const browser =
             await createBrowserProvider(provider);
