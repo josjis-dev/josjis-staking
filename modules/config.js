@@ -3,69 +3,82 @@
  * ============================================================
  * PROJECT: JOSJIS
  * MODULE: STAKING CONFIGURATION
- * FILE: member/staking/modules/config.js
- * NETWORK: Polygon Mainnet
+ * FILE: modules/config.js
  * ============================================================
  *
  * PURPOSE:
  * Provides centralized staking settings and contract ABIs.
- *
- * RESPONSIBILITIES:
- * 1. Load shared network and token configuration.
- * 2. Define staking-specific runtime settings.
- * 3. Provide token and staking contract ABIs.
- * 4. Define supported staking duration labels.
- * 5. Provide the token unit multiplier.
  * ============================================================
  */
-
-// ============================================================
-// 1. LOAD CENTRAL CONFIGURATION
-// ============================================================
 
 import {
     configReady,
     getConfig
-} from "../../../config/config-loader.js";
+} from "https://josjis.dev/config/config-loader.js";
 
 await configReady;
 
 const APP_CONFIG = getConfig();
 
-// ============================================================
-// 2. STAKING CONFIGURATION
-// ============================================================
+if (!APP_CONFIG) {
+    throw new Error("JosJis configuration is unavailable.");
+}
 
 const STAKING_CONFIG = APP_CONFIG.staking;
-const JJS_CONFIG = APP_CONFIG.tokens.JJS;
+const JJS_CONFIG = APP_CONFIG.tokens?.JJS;
+const NETWORK_CONFIG = APP_CONFIG.network;
+const CONTRACT_CONFIG = APP_CONFIG.contracts;
 
-/**
- * Shared and staking-specific runtime configuration.
- */
+if (
+    !STAKING_CONFIG ||
+    !JJS_CONFIG ||
+    !NETWORK_CONFIG ||
+    !CONTRACT_CONFIG
+) {
+    throw new Error("Required staking configuration is missing.");
+}
+
+if (
+    !CONTRACT_CONFIG.JJS_TOKEN ||
+    !CONTRACT_CONFIG.JJS_STAKING
+) {
+    throw new Error("Staking contract addresses are missing.");
+}
+
+if (
+    STAKING_CONFIG.contractAddress &&
+    STAKING_CONFIG.contractAddress.toLowerCase() !==
+    CONTRACT_CONFIG.JJS_STAKING.toLowerCase()
+) {
+    throw new Error("Staking contract address configuration mismatch.");
+}
+
 export const CONFIG = Object.freeze({
+    chainId: NETWORK_CONFIG.chainId,
 
-    chainId: APP_CONFIG.network.chainId,
+    chainHex: NETWORK_CONFIG.chainHex,
 
-    deploymentBlock:
-        STAKING_CONFIG.deploymentBlock,
+    explorer: Object.freeze({
+        name: NETWORK_CONFIG.explorer?.name ?? "",
+        baseUrl: NETWORK_CONFIG.explorer?.baseUrl ?? "",
+        addressUrl: NETWORK_CONFIG.explorer?.addressUrl ?? "",
+        tokenUrl: NETWORK_CONFIG.explorer?.tokenUrl ?? "",
+        transactionUrl: NETWORK_CONFIG.explorer?.transactionUrl ?? ""
+    }),
 
-    autoRefresh:
-        STAKING_CONFIG.autoRefresh,
+    deploymentBlock: STAKING_CONFIG.deploymentBlock,
 
-    logChunkSize:
-        STAKING_CONFIG.logChunkSize,
+    autoRefresh: STAKING_CONFIG.autoRefresh,
 
-    eventScanOverlap:
-        STAKING_CONFIG.eventScanOverlap,
+    logChunkSize: STAKING_CONFIG.logChunkSize,
 
-    eventScanConcurrency:
-        STAKING_CONFIG.eventScanConcurrency,
+    eventScanOverlap: STAKING_CONFIG.eventScanOverlap,
 
-    positionBatchSize:
-        STAKING_CONFIG.positionBatchSize,
+    eventScanConcurrency: STAKING_CONFIG.eventScanConcurrency,
 
-    cacheDuration:
-        STAKING_CONFIG.cacheDuration,
+    positionBatchSize: STAKING_CONFIG.positionBatchSize,
+
+    cacheDuration: STAKING_CONFIG.cacheDuration,
 
     transactionConfirmations:
         STAKING_CONFIG.transaction?.confirmations ?? 1,
@@ -75,37 +88,18 @@ export const CONFIG = Object.freeze({
 
     decimals: JJS_CONFIG.decimals,
 
-    tokenAddress:
-        APP_CONFIG.contracts.JJS_TOKEN,
+    tokenAddress: CONTRACT_CONFIG.JJS_TOKEN,
 
-    stakingAddress:
-        APP_CONFIG.contracts.JJS_STAKING
-
+    stakingAddress: CONTRACT_CONFIG.JJS_STAKING
 });
 
-// ============================================================
-// 3. ERC-20 TOKEN ABI
-// ============================================================
-
-/**
- * Minimal ERC20 ABI required by staking transactions.
- */
 export const TOKEN_ABI = [
     "function balanceOf(address) view returns (uint256)",
     "function allowance(address,address) view returns (uint256)",
     "function approve(address,uint256) returns (bool)"
 ];
 
-// ============================================================
-// 4. STAKING CONTRACT ABI
-// ============================================================
-
-/**
- * ABI for the deployed JosJis staking contract.
- */
 export const STAKING_ABI = [
-
-    // Read-only functions.
     "function BPS() view returns (uint256)",
     "function MAX_DURATION() view returns (uint256)",
     "function MAX_REWARD_BPS() view returns (uint256)",
@@ -120,25 +114,20 @@ export const STAKING_ABI = [
     "function totalReservedRewards() view returns (uint256)",
     "function totalStaked() view returns (uint256)",
 
-    // User staking functions.
     "function stake(uint256 amount, uint256 duration) returns (uint256 id)",
     "function withdrawPrincipal(uint256 id)",
     "function claimReward(uint256 id)",
 
-    // Reward funding functions.
     "function fundRewards(uint256 amount)",
     "function withdrawUnusedRewards(address recipient, uint256 amount)",
 
-    // Owner management functions.
     "function setDuration(uint256 duration, uint16 rewardBps, bool enabled)",
     "function setPaused(bool paused)",
 
-    // Ownership management functions.
     "function acceptOwnership()",
     "function transferOwnership(address newOwner)",
     "function renounceOwnership()",
 
-    // Contract events.
     "event DurationUpdated(uint256 duration, uint16 rewardBps, bool enabled)",
     "event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner)",
     "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)",
@@ -149,21 +138,12 @@ export const STAKING_ABI = [
     "event Staked(uint256 indexed id, address indexed user, uint256 amount, uint256 reward)",
     "event UnusedRewardsWithdrawn(address indexed recipient, uint256 amount)",
 
-    // Custom errors.
     "error OwnableInvalidOwner(address owner)",
     "error OwnableUnauthorizedAccount(address account)",
     "error ReentrancyGuardReentrantCall()",
     "error SafeERC20FailedOperation(address token)"
-
 ];
 
-// ============================================================
-// 5. STAKING DURATION LABELS
-// ============================================================
-
-/**
- * Human-readable labels for supported staking durations.
- */
 export const DURATION_LABELS = Object.freeze({
     "60": "1 Minute",
     "300": "5 Minutes",
@@ -175,12 +155,4 @@ export const DURATION_LABELS = Object.freeze({
     "31536000": "365 Days"
 });
 
-// ============================================================
-// 6. TOKEN UNIT MULTIPLIER
-// ============================================================
-
-/**
- * Token unit multiplier derived from central token decimals.
- */
-export const UNIT =
-    10n ** BigInt(CONFIG.decimals);
+export const UNIT = 10n ** BigInt(CONFIG.decimals);
