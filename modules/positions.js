@@ -3,8 +3,7 @@
  * ============================================================
  * PROJECT: JOSJIS
  * MODULE: STAKING POSITIONS
- * FILE: member/staking/modules/positions.js
- * NETWORK: Polygon Mainnet
+ * FILE: modules/positions.js
  * ============================================================
  *
  * PURPOSE:
@@ -15,6 +14,10 @@
  * - JosJis Core RPC Manager handles blockchain reads.
  * - Staking configuration provides contract settings and ABI.
  * - Helpers provide formatting and address validation.
+ *
+ * IMPORTANT:
+ * This module performs read-only blockchain operations.
+ * It does not create wallet providers or sign transactions.
  * ============================================================
  */
 
@@ -25,11 +28,18 @@
 import {
     configReady,
     getConfig
-} from "../../../config/config-loader.js";
+} from "https://josjis.dev/config/config-loader.js";
 
 await configReady;
 
 const APP_CONFIG = getConfig();
+
+if (
+    !APP_CONFIG ||
+    !APP_CONFIG.dependencies?.ethers?.source
+) {
+    throw new Error("JosJis ethers configuration is unavailable.");
+}
 
 const {
     Contract
@@ -52,7 +62,7 @@ import {
 
 import {
     RPC
-} from "../../../assets/js/core/index.js";
+} from "https://josjis.dev/assets/js/core/index.js";
 
 // ============================================================
 // 4. STAKING HELPERS
@@ -98,8 +108,14 @@ const CACHE_DURATION = Math.max(
     Number(CONFIG.cacheDuration) || 15000
 );
 
-const CACHE_STORAGE_KEY =
-    "josjis_staking_positions";
+if (
+    !Number.isSafeInteger(DEFAULT_FROM_BLOCK) ||
+    DEFAULT_FROM_BLOCK < 0
+) {
+    throw new Error("Invalid staking deployment block configuration.");
+}
+
+const CACHE_STORAGE_KEY = "josjis_staking_positions";
 
 const positionIdsCache = new Map();
 const positionScanPromises = new Map();
@@ -124,6 +140,27 @@ function createCacheKey(walletAddress, startBlock) {
 }
 
 /**
+ * Validates cached position identifiers.
+ *
+ * @param {object} cached - Cached data.
+ * @returns {boolean} Whether the cache is valid.
+ */
+function isValidCacheEntry(cached) {
+    return Boolean(
+        cached &&
+        Array.isArray(cached.ids) &&
+        cached.ids.every(id =>
+            typeof id === "string" &&
+            /^\d+$/.test(id)
+        ) &&
+        Number.isSafeInteger(cached.latestBlock) &&
+        cached.latestBlock >= DEFAULT_FROM_BLOCK &&
+        Number.isFinite(cached.timestamp) &&
+        cached.timestamp >= 0
+    );
+}
+
+/**
  * Reads persistent cache from browser storage.
  *
  * @param {string} cacheKey - Cache identifier.
@@ -135,17 +172,23 @@ function readPersistentCache(cacheKey) {
             CACHE_STORAGE_KEY
         );
 
-        if (!raw) return null;
+        if (!raw) {
+            return null;
+        }
 
         const storage = JSON.parse(raw);
-        const cached = storage[cacheKey];
 
         if (
-            !cached ||
-            !Array.isArray(cached.ids) ||
-            !Number.isSafeInteger(cached.latestBlock) ||
-            cached.latestBlock < DEFAULT_FROM_BLOCK
+            !storage ||
+            typeof storage !== "object" ||
+            Array.isArray(storage)
         ) {
+            return null;
+        }
+
+        const cached = storage[cacheKey];
+
+        if (!isValidCacheEntry(cached)) {
             return null;
         }
 
@@ -177,6 +220,14 @@ function writePersistentCache(cacheKey, data) {
             ? JSON.parse(raw)
             : {};
 
+        if (
+            !storage ||
+            typeof storage !== "object" ||
+            Array.isArray(storage)
+        ) {
+            throw new Error("Invalid cache storage format.");
+        }
+
         storage[cacheKey] = data;
 
         localStorage.setItem(
@@ -202,7 +253,10 @@ function writePersistentCache(cacheKey, data) {
  * @param {string} address - Wallet address.
  */
 function validateAddress(address) {
-    if (!isValidAddress(address)) {
+    if (
+        typeof address !== "string" ||
+        !isValidAddress(address)
+    ) {
         throw new Error("Invalid wallet address.");
     }
 }
@@ -269,7 +323,7 @@ function validatePositionId(positionId) {
 export async function getPositionDetails(positionId) {
     const id = validatePositionId(positionId);
 
-    const position = await RPC.rpcRequest(async provider => {
+    const position = await RPC.rpcRequest(provider => {
         const stakingContract = new Contract(
             CONFIG.stakingAddress,
             STAKING_ABI,
@@ -278,6 +332,10 @@ export async function getPositionDetails(positionId) {
 
         return stakingContract.positions(id);
     });
+
+    if (!position || !position.user) {
+        throw new Error("Unable to retrieve staking position.");
+    }
 
     return {
         id,
@@ -303,6 +361,13 @@ export async function getPositionDetails(positionId) {
 export function formatPosition(position) {
     const now = Math.floor(Date.now() / 1000);
     const unlockTime = Number(position.unlockTime);
+
+    if (
+        !Number.isSafeInteger(unlockTime) ||
+        unlockTime < 0
+    ) {
+        throw new Error("Invalid position unlock timestamp.");
+    }
 
     const unlocked = now >= unlockTime;
 
@@ -355,7 +420,7 @@ async function scanStakedEvents(
     fromBlock,
     toBlock
 ) {
-    return RPC.rpcRequest(async provider => {
+    return RPC.rpcRequest(provider => {
         const stakingContract = new Contract(
             CONFIG.stakingAddress,
             STAKING_ABI,
@@ -492,13 +557,20 @@ export async function getUserPositionIds(
             provider => provider.getBlockNumber()
         );
 
+        if (
+            !Number.isSafeInteger(latestBlock) ||
+            latestBlock < 0
+        ) {
+            throw new Error("Unable to determine the latest block.");
+        }
+
         if (startBlock > latestBlock) {
             return [];
         }
 
         let cached = positionIdsCache.get(cacheKey);
 
-        if (!cached) {
+        if (!isValidCacheEntry(cached)) {
             cached = readPersistentCache(cacheKey);
 
             if (cached) {
