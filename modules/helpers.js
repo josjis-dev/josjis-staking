@@ -3,7 +3,7 @@
  * ============================================================
  * PROJECT: JOSJIS
  * MODULE: STAKING HELPERS
- * FILE: member/staking/modules/helpers.js
+ * FILE: modules/helpers.js
  * ============================================================
  *
  * PURPOSE:
@@ -30,17 +30,29 @@
 import {
     configReady,
     getConfig
-} from "../../../config/config-loader.js";
+} from "https://josjis.dev/config/config-loader.js";
 
 await configReady;
 
 const APP_CONFIG = getConfig();
 
-const JJS_DECIMALS =
-    Number(APP_CONFIG.tokens.JJS.decimals);
+if (!APP_CONFIG?.tokens?.JJS) {
+    throw new Error("JJS token configuration is unavailable.");
+}
 
-const JJS_UNIT =
-    10n ** BigInt(JJS_DECIMALS);
+const JJS_DECIMALS = Number(
+    APP_CONFIG.tokens.JJS.decimals
+);
+
+if (
+    !Number.isSafeInteger(JJS_DECIMALS) ||
+    JJS_DECIMALS < 0 ||
+    JJS_DECIMALS > 255
+) {
+    throw new Error("Invalid JJS token decimals configuration.");
+}
+
+const JJS_UNIT = 10n ** BigInt(JJS_DECIMALS);
 
 // ============================================================
 // 2. FORMAT JJS AMOUNT
@@ -57,8 +69,11 @@ export function formatJJS(value, precision = 4) {
     try {
         const amount = BigInt(value ?? 0);
 
-        const whole = amount / JJS_UNIT;
-        const fraction = amount % JJS_UNIT;
+        const negative = amount < 0n;
+        const absoluteAmount = negative ? -amount : amount;
+
+        const whole = absoluteAmount / JJS_UNIT;
+        const fraction = absoluteAmount % JJS_UNIT;
 
         const safePrecision = Math.max(
             0,
@@ -74,18 +89,19 @@ export function formatJJS(value, precision = 4) {
             .slice(0, safePrecision)
             .replace(/0+$/, "");
 
+        const formattedWhole = whole.toLocaleString("en-US");
+
         if (!fractionText) {
-            return whole.toLocaleString("en-US");
+            return `${negative ? "-" : ""}${formattedWhole}`;
         }
 
         return (
-            whole.toLocaleString("en-US") +
-            "." +
+            `${negative ? "-" : ""}${formattedWhole}.` +
             fractionText
         );
 
     } catch (error) {
-        console.error("formatJJS error:", error);
+        console.error("[Helpers] JJS formatting failed:", error);
         return "0";
     }
 }
@@ -119,15 +135,16 @@ export function parseJJS(value) {
         throw new Error("Enter a valid JJS amount.");
     }
 
-    const [whole, fraction = ""] =
-        amount.split(".");
+    const [whole, fraction = ""] = amount.split(".");
+
+    const fractionalUnits = BigInt(
+        (fraction + "0".repeat(JJS_DECIMALS))
+            .slice(0, JJS_DECIMALS) || "0"
+    );
 
     return (
         BigInt(whole) * JJS_UNIT +
-        BigInt(
-            (fraction + "0".repeat(JJS_DECIMALS))
-                .slice(0, JJS_DECIMALS) || "0"
-        )
+        fractionalUnits
     );
 }
 
@@ -144,11 +161,19 @@ export function parseJJS(value) {
 export function formatCountdown(unlockTime) {
     try {
         const unlock = Number(unlockTime);
+
+        if (
+            !Number.isSafeInteger(unlock) ||
+            unlock < 0
+        ) {
+            return "--";
+        }
+
         const now = Math.floor(Date.now() / 1000);
 
         let remaining = unlock - now;
 
-        if (!Number.isFinite(remaining) || remaining <= 0) {
+        if (remaining <= 0) {
             return "Unlocked";
         }
 
@@ -172,7 +197,7 @@ export function formatCountdown(unlockTime) {
         return parts.join(" ");
 
     } catch (error) {
-        console.error("formatCountdown error:", error);
+        console.error("[Helpers] Countdown formatting failed:", error);
         return "--";
     }
 }
@@ -189,11 +214,15 @@ export function formatCountdown(unlockTime) {
  */
 export function getTimeRemaining(unlockTime) {
     const unlock = Number(unlockTime);
-    const now = Math.floor(Date.now() / 1000);
 
-    if (!Number.isFinite(unlock)) {
+    if (
+        !Number.isSafeInteger(unlock) ||
+        unlock < 0
+    ) {
         return 0;
     }
+
+    const now = Math.floor(Date.now() / 1000);
 
     return Math.max(0, unlock - now);
 }
@@ -210,7 +239,16 @@ export function getTimeRemaining(unlockTime) {
  */
 export function formatDate(timestamp) {
     try {
-        const date = new Date(Number(timestamp) * 1000);
+        const unixTimestamp = Number(timestamp);
+
+        if (
+            !Number.isSafeInteger(unixTimestamp) ||
+            unixTimestamp < 0
+        ) {
+            return "--";
+        }
+
+        const date = new Date(unixTimestamp * 1000);
 
         if (Number.isNaN(date.getTime())) {
             return "--";
@@ -225,7 +263,7 @@ export function formatDate(timestamp) {
         });
 
     } catch (error) {
-        console.error("formatDate error:", error);
+        console.error("[Helpers] Date formatting failed:", error);
         return "--";
     }
 }
@@ -245,16 +283,25 @@ export function formatDate(timestamp) {
 export function shortenAddress(address, start = 6, end = 4) {
     if (
         typeof address !== "string" ||
-        !address.startsWith("0x") ||
-        address.length < start + end + 2
+        !/^0x[a-fA-F0-9]{40}$/.test(address)
     ) {
-        return address || "--";
+        return "--";
     }
 
+    const safeStart = Math.max(
+        1,
+        Math.min(40, Math.trunc(Number(start) || 6))
+    );
+
+    const safeEnd = Math.max(
+        1,
+        Math.min(40 - safeStart, Math.trunc(Number(end) || 4))
+    );
+
     return (
-        address.slice(0, start + 2) +
+        address.slice(0, safeStart + 2) +
         "..." +
-        address.slice(-end)
+        address.slice(-safeEnd)
     );
 }
 
@@ -273,13 +320,27 @@ export function getErrorMessage(error) {
         return "Unknown error.";
     }
 
-    if (error.reason) return error.reason;
-    if (error.shortMessage) return error.shortMessage;
-    if (error.info?.error?.message) {
-        return error.info.error.message;
+    if (typeof error === "string") {
+        return error;
     }
-    if (error.data?.message) return error.data.message;
-    if (error.message) return error.message;
+
+    const candidates = [
+        error.shortMessage,
+        error.reason,
+        error.info?.error?.message,
+        error.data?.message,
+        error.error?.message,
+        error.message
+    ];
+
+    for (const message of candidates) {
+        if (
+            typeof message === "string" &&
+            message.trim()
+        ) {
+            return message.trim();
+        }
+    }
 
     return String(error);
 }
@@ -314,10 +375,9 @@ export function isValidAddress(address) {
 export function shortenHash(hash) {
     if (
         typeof hash !== "string" ||
-        !hash.startsWith("0x") ||
-        hash.length !== 66
+        !/^0x[a-fA-F0-9]{64}$/.test(hash)
     ) {
-        return hash || "--";
+        return "--";
     }
 
     return hash.slice(0, 10) + "..." + hash.slice(-8);
