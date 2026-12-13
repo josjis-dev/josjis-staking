@@ -44,6 +44,14 @@ await configReady;
 
 const APP_CONFIG = getConfig();
 
+if (
+    !APP_CONFIG?.dependencies?.ethers?.source
+) {
+    throw new Error(
+        "Central ethers dependency configuration is unavailable."
+    );
+}
+
 // ============================================================
 // 2. LOAD ETHERS FROM CENTRAL DEPENDENCIES
 // ============================================================
@@ -51,6 +59,12 @@ const APP_CONFIG = getConfig();
 const { Contract } = await import(
     APP_CONFIG.dependencies.ethers.source
 );
+
+if (typeof Contract !== "function") {
+    throw new Error(
+        "Ethers Contract constructor is unavailable."
+    );
+}
 
 // ============================================================
 // 3. IMPORT JOSJIS CORE
@@ -67,12 +81,53 @@ import {
 
 import {
     CONFIG,
-    TOKEN_ABI,
     STAKING_ABI
 } from "./config.js";
 
 // ============================================================
-// 5. ERROR HANDLER
+// 5. CONFIGURATION VALIDATION
+// ============================================================
+
+function validateContractAddress(address, label) {
+    if (
+        typeof address !== "string" ||
+        !/^0x[a-fA-F0-9]{40}$/.test(address)
+    ) {
+        throw new Error(
+            `Invalid ${label} contract address configuration.`
+        );
+    }
+
+    return address;
+}
+
+validateContractAddress(
+    CONFIG.tokenAddress,
+    "JJS token"
+);
+
+validateContractAddress(
+    CONFIG.stakingAddress,
+    "staking"
+);
+
+if (
+    !Number.isInteger(Number(CONFIG.chainId)) ||
+    Number(CONFIG.chainId) <= 0
+) {
+    throw new Error(
+        "Invalid blockchain network configuration."
+    );
+}
+
+if (!Array.isArray(STAKING_ABI) || STAKING_ABI.length === 0) {
+    throw new Error(
+        "Staking contract ABI is unavailable."
+    );
+}
+
+// ============================================================
+// 6. ERROR HANDLER
 // ============================================================
 
 /**
@@ -83,6 +138,10 @@ import {
  * @returns {string} Readable error message.
  */
 function getRpcErrorMessage(error) {
+    if (typeof error === "string") {
+        return error;
+    }
+
     return (
         error?.info?.error?.message ||
         error?.error?.message ||
@@ -119,7 +178,89 @@ async function readWithLabel(label, callback) {
 }
 
 // ============================================================
-// 6. PROVIDER ACCESS
+// 7. INPUT VALIDATION
+// ============================================================
+
+/**
+ * Validates an EVM wallet address.
+ *
+ * @param {string} address - Wallet address.
+ * @returns {string} Validated address.
+ */
+function validateWalletAddress(address) {
+    if (
+        typeof address !== "string" ||
+        !/^0x[a-fA-F0-9]{40}$/.test(address)
+    ) {
+        throw new Error(
+            "A valid wallet address is required."
+        );
+    }
+
+    return address;
+}
+
+/**
+ * Converts an integer-like value into a positive BigInt.
+ *
+ * @param {number|string|bigint} value - Input value.
+ * @param {string} label - Input description.
+ * @returns {bigint} Validated positive integer.
+ */
+function validatePositiveInteger(value, label) {
+    let result;
+
+    try {
+        if (
+            typeof value === "number" &&
+            !Number.isSafeInteger(value)
+        ) {
+            throw new Error("Unsafe integer.");
+        }
+
+        result = BigInt(value);
+
+    } catch {
+        throw new Error(
+            `${label} must be a valid integer.`
+        );
+    }
+
+    if (result <= 0n) {
+        throw new Error(
+            `${label} must be greater than zero.`
+        );
+    }
+
+    return result;
+}
+
+/**
+ * Validates a raw token amount returned by Core Token Manager.
+ *
+ * @param {*} result - Token Manager response.
+ * @returns {bigint} Raw token amount.
+ */
+function extractRawAmount(result) {
+    const raw = result?.raw;
+
+    if (
+        typeof raw !== "bigint" &&
+        !(
+            typeof raw === "string" &&
+            /^\d+$/.test(raw)
+        )
+    ) {
+        throw new Error(
+            "Core Token Manager returned an invalid token amount."
+        );
+    }
+
+    return BigInt(raw);
+}
+
+// ============================================================
+// 8. PROVIDER ACCESS
 // ============================================================
 
 /**
@@ -140,10 +281,11 @@ export function getRpcProvider() {
     }
 
     if (
-        typeof provider.getNetwork !== "function"
+        typeof provider.getNetwork !== "function" ||
+        typeof provider.getCode !== "function"
     ) {
         throw new Error(
-            "Invalid Core RPC provider: getNetwork() unavailable."
+            "Invalid Core RPC provider."
         );
     }
 
@@ -151,17 +293,45 @@ export function getRpcProvider() {
 }
 
 // ============================================================
-// 7. READ-ONLY CONTRACTS
+// 9. NETWORK VALIDATION
+// ============================================================
+
+/**
+ * Verifies that a provider is connected to the configured network.
+ *
+ * @param {object} provider - Core RPC provider.
+ * @returns {Promise<object>} Network information.
+ */
+async function assertConfiguredNetwork(provider) {
+    const network = await provider.getNetwork();
+
+    if (
+        Number(network.chainId) !==
+        Number(CONFIG.chainId)
+    ) {
+        throw new Error(
+            "RPC provider is not connected to the configured network."
+        );
+    }
+
+    return network;
+}
+
+// ============================================================
+// 10. READ-ONLY CONTRACT ACCESS
 // ============================================================
 
 /**
  * Creates read-only token and staking contract instances.
  *
- * The token contract is obtained through the Core Token Manager.
- * The staking contract uses the configured staking ABI.
+ * This compatibility helper returns contracts connected to
+ * the current Core provider. Subsequent calls made directly
+ * through these instances do not independently invoke Core
+ * RPC failover.
+ *
+ * Use the exported read functions below for managed reads.
  *
  * @returns {object} Read-only provider and contract instances.
- * @throws {Error} If contract initialization fails.
  */
 export function getReadContracts() {
     const provider = getRpcProvider();
@@ -185,20 +355,22 @@ export function getReadContracts() {
 }
 
 // ============================================================
-// 8. INTERNAL STAKING READ HELPER
+// 11. CORE-MANAGED STAKING READ HELPER
 // ============================================================
 
 /**
  * Executes a staking contract read through Core RPC Manager.
  *
- * The provider is supplied by RPC Manager for each request,
- * allowing the manager to handle endpoint failover.
+ * The RPC Manager supplies the provider for each request,
+ * allowing endpoint failover to be handled centrally.
  *
  * @param {Function} callback - Contract read operation.
  * @returns {Promise<*>} Contract read result.
  */
 async function readStaking(callback) {
     return RPC.rpcRequest(async provider => {
+        await assertConfiguredNetwork(provider);
+
         const stakingContract = new Contract(
             CONFIG.stakingAddress,
             STAKING_ABI,
@@ -210,7 +382,7 @@ async function readStaking(callback) {
 }
 
 // ============================================================
-// 9. VALIDATE STAKING CONTRACT
+// 12. VALIDATE STAKING CONTRACT
 // ============================================================
 
 /**
@@ -223,32 +395,31 @@ export async function validateStakingContract() {
         const result = await readWithLabel(
             "Staking contract validation",
             () => RPC.rpcRequest(async provider => {
-                const network = await provider.getNetwork();
-
-                if (
-                    Number(network.chainId) !==
-                    Number(CONFIG.chainId)
-                ) {
-                    throw new Error(
-                        "RPC provider is not connected to the configured network."
-                    );
-                }
-
-                const tokenCode = await provider.getCode(
-                    CONFIG.tokenAddress
+                const network = await assertConfiguredNetwork(
+                    provider
                 );
 
-                if (!tokenCode || tokenCode === "0x") {
+                const [
+                    tokenCode,
+                    stakingCode
+                ] = await Promise.all([
+                    provider.getCode(CONFIG.tokenAddress),
+                    provider.getCode(CONFIG.stakingAddress)
+                ]);
+
+                if (
+                    !tokenCode ||
+                    tokenCode === "0x"
+                ) {
                     throw new Error(
                         "JJS token contract was not found at the configured address."
                     );
                 }
 
-                const stakingCode = await provider.getCode(
-                    CONFIG.stakingAddress
-                );
-
-                if (!stakingCode || stakingCode === "0x") {
+                if (
+                    !stakingCode ||
+                    stakingCode === "0x"
+                ) {
                     throw new Error(
                         "Staking contract was not found at the configured address."
                     );
@@ -308,7 +479,7 @@ export async function validateStakingContract() {
 }
 
 // ============================================================
-// 10. READ STAKING STATUS
+// 13. READ STAKING STATUS
 // ============================================================
 
 /**
@@ -319,24 +490,7 @@ export async function validateStakingContract() {
 export async function getStakingStatus() {
     return readWithLabel(
         "Staking status",
-        () => RPC.rpcRequest(async provider => {
-            const network = await provider.getNetwork();
-
-            if (
-                Number(network.chainId) !==
-                Number(CONFIG.chainId)
-            ) {
-                throw new Error(
-                    "RPC provider is not connected to the configured network."
-                );
-            }
-
-            const stakingContract = new Contract(
-                CONFIG.stakingAddress,
-                STAKING_ABI,
-                provider
-            );
-
+        () => readStaking(async stakingContract => {
             const [
                 paused,
                 availableRewards,
@@ -363,7 +517,7 @@ export async function getStakingStatus() {
 }
 
 // ============================================================
-// 11. READ DURATION CONFIGURATION
+// 14. READ DURATION CONFIGURATION
 // ============================================================
 
 /**
@@ -373,11 +527,16 @@ export async function getStakingStatus() {
  * @returns {Promise<object>} Duration configuration.
  */
 export async function getDurationConfig(duration) {
+    const validatedDuration = validatePositiveInteger(
+        duration,
+        "Staking duration"
+    );
+
     const result = await readWithLabel(
-        `durationConfigs(${duration})`,
+        `durationConfigs(${validatedDuration})`,
         () => readStaking(stakingContract =>
             stakingContract.durationConfigs(
-                BigInt(duration)
+                validatedDuration
             )
         )
     );
@@ -389,7 +548,7 @@ export async function getDurationConfig(duration) {
 }
 
 // ============================================================
-// 12. READ USER POSITION
+// 15. READ USER POSITION
 // ============================================================
 
 /**
@@ -399,11 +558,16 @@ export async function getDurationConfig(duration) {
  * @returns {Promise<object>} Staking position information.
  */
 export async function getPosition(positionId) {
+    const validatedPositionId = validatePositiveInteger(
+        positionId,
+        "Position ID"
+    );
+
     const position = await readWithLabel(
-        `positions(${positionId})`,
+        `positions(${validatedPositionId})`,
         () => readStaking(stakingContract =>
             stakingContract.positions(
-                BigInt(positionId)
+                validatedPositionId
             )
         )
     );
@@ -419,7 +583,7 @@ export async function getPosition(positionId) {
 }
 
 // ============================================================
-// 13. READ TOKEN BALANCE
+// 16. READ TOKEN BALANCE
 // ============================================================
 
 /**
@@ -429,27 +593,23 @@ export async function getPosition(positionId) {
  * @returns {Promise<bigint>} JJS balance in base units.
  */
 export async function getJJSBalance(walletAddress) {
-    if (!walletAddress) {
-        throw new Error(
-            "Wallet address is required."
-        );
-    }
+    const address = validateWalletAddress(walletAddress);
 
     return readWithLabel(
         "JJS balanceOf()",
         async () => {
             const result = await Token.getTokenBalance(
                 "JJS",
-                walletAddress
+                address
             );
 
-            return result.raw;
+            return extractRawAmount(result);
         }
     );
 }
 
 // ============================================================
-// 14. READ TOKEN ALLOWANCE
+// 17. READ TOKEN ALLOWANCE
 // ============================================================
 
 /**
@@ -461,22 +621,18 @@ export async function getJJSBalance(walletAddress) {
  * @returns {Promise<bigint>} Approved amount in base units.
  */
 export async function getJJSAllowance(walletAddress) {
-    if (!walletAddress) {
-        throw new Error(
-            "Wallet address is required."
-        );
-    }
+    const address = validateWalletAddress(walletAddress);
 
     return readWithLabel(
         "JJS allowance()",
         async () => {
             const result = await Token.getAllowance(
                 "JJS",
-                walletAddress,
+                address,
                 CONFIG.stakingAddress
             );
 
-            return result.raw;
+            return extractRawAmount(result);
         }
     );
 }
