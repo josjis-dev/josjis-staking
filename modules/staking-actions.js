@@ -3,7 +3,7 @@
  * ============================================================
  * PROJECT: JOSJIS
  * MODULE: STAKING ACTIONS
- * FILE: member/staking/modules/staking-actions.js
+ * FILE: modules/staking-actions.js
  * NETWORK: Polygon Mainnet
  * ============================================================
  *
@@ -26,7 +26,7 @@
 import {
     configReady,
     getConfig
-} from "../../../config/config-loader.js";
+} from "https://josjis.dev/config/config-loader.js";
 
 await configReady;
 
@@ -59,7 +59,7 @@ import {
     RPC,
     Token,
     Transaction
-} from "../../../assets/js/core/index.js";
+} from "https://josjis.dev/assets/js/core/index.js";
 
 // ============================================================
 // 4. TOKEN INTERFACE
@@ -81,7 +81,20 @@ const tokenInterface = new Interface(TOKEN_ABI);
  */
 async function getSignerContracts() {
     const signer = await Transaction.getWalletSigner();
+
+    if (!signer) {
+        throw new Error(
+            "Wallet signer is unavailable."
+        );
+    }
+
     const address = await signer.getAddress();
+
+    if (!address) {
+        throw new Error(
+            "Unable to retrieve the connected wallet address."
+        );
+    }
 
     const tokenContract = new Contract(
         CONFIG.tokenAddress,
@@ -369,6 +382,13 @@ export async function getJJSWalletStatus() {
         stage = "GET_WALLET_SIGNER";
 
         const signer = await Transaction.getWalletSigner();
+
+        if (!signer) {
+            throw new Error(
+                "Wallet signer is unavailable."
+            );
+        }
+
         const address = await signer.getAddress();
 
         stage = "CHECK_NETWORK";
@@ -489,6 +509,13 @@ export async function approveJJS(amount) {
         stage = "GET_SIGNER";
 
         const signer = await Transaction.getWalletSigner();
+
+        if (!signer) {
+            throw new Error(
+                "Wallet signer is unavailable."
+            );
+        }
+
         const signerAddress = await signer.getAddress();
 
         stage = "GET_CORE_PROVIDER";
