@@ -3,7 +3,7 @@
  * ============================================================
  * PROJECT: JOSJIS
  * MODULE: STAKING CONTRACTS
- * FILE: member/staking/modules/contracts.js
+ * FILE: modules/contracts.js
  * NETWORK: Polygon Mainnet
  * ============================================================
  *
@@ -38,7 +38,7 @@
 import {
     configReady,
     getConfig
-} from "../../../config/config-loader.js";
+} from "https://josjis.dev/config/config-loader.js";
 
 await configReady;
 
@@ -48,9 +48,7 @@ const APP_CONFIG = getConfig();
 // 2. LOAD ETHERS FROM CENTRAL DEPENDENCIES
 // ============================================================
 
-const {
-    Contract
-} = await import(
+const { Contract } = await import(
     APP_CONFIG.dependencies.ethers.source
 );
 
@@ -61,7 +59,7 @@ const {
 import {
     RPC,
     Token
-} from "../../../assets/js/core/index.js";
+} from "https://josjis.dev/assets/js/core/index.js";
 
 // ============================================================
 // 4. IMPORT STAKING CONFIGURATION
@@ -218,15 +216,6 @@ async function readStaking(callback) {
 /**
  * Validates the configured network and deployed contracts.
  *
- * Validation steps:
- * 1. Check the RPC network ID.
- * 2. Check JJS token contract bytecode.
- * 3. Check staking contract bytecode.
- * 4. Read the staking contract token address.
- * 5. Read the staking pause status.
- * 6. Read the available reward balance.
- * 7. Compare the staking token with the configured JJS address.
- *
  * @returns {Promise<object>} Contract validation result.
  */
 export async function validateStakingContract() {
@@ -271,14 +260,15 @@ export async function validateStakingContract() {
                     provider
                 );
 
-                const stakingTokenAddress =
-                    await stakingContract.stakingToken();
-
-                const paused =
-                    await stakingContract.stakingPaused();
-
-                const availableRewards =
-                    await stakingContract.availableRewards();
+                const [
+                    stakingTokenAddress,
+                    paused,
+                    availableRewards
+                ] = await Promise.all([
+                    stakingContract.stakingToken(),
+                    stakingContract.stakingPaused(),
+                    stakingContract.availableRewards()
+                ]);
 
                 if (
                     stakingTokenAddress.toLowerCase() !==
@@ -347,20 +337,19 @@ export async function getStakingStatus() {
                 provider
             );
 
-            const paused =
-                await stakingContract.stakingPaused();
-
-            const availableRewards =
-                await stakingContract.availableRewards();
-
-            const totalStaked =
-                await stakingContract.totalStaked();
-
-            const totalReservedRewards =
-                await stakingContract.totalReservedRewards();
-
-            const nextPositionId =
-                await stakingContract.nextPositionId();
+            const [
+                paused,
+                availableRewards,
+                totalStaked,
+                totalReservedRewards,
+                nextPositionId
+            ] = await Promise.all([
+                stakingContract.stakingPaused(),
+                stakingContract.availableRewards(),
+                stakingContract.totalStaked(),
+                stakingContract.totalReservedRewards(),
+                stakingContract.nextPositionId()
+            ]);
 
             return {
                 paused,
