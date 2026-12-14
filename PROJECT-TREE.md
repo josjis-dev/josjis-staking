@@ -3,6 +3,7 @@
 ```text
 josjis-staking/
     CNAME
+    PROJECT-TREE.md
     README.md
     index.html
     index.js
