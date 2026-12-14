@@ -14,8 +14,9 @@
  * - Ethers.js is loaded from central dependency configuration.
  * - RPC Manager handles public blockchain reads.
  * - Token Manager handles JJS balance and allowance reads.
- * - Transaction Manager handles wallet signing and approval.
- * - Staking-specific business logic remains in this module.
+ * - Wallet module provides the shared signer and contracts.
+ * - Transaction Manager handles wallet approval.
+ * - Staking business logic remains in this module.
  * ============================================================
  */
 
@@ -62,59 +63,19 @@ import {
 } from "https://josjis.dev/assets/js/core/index.js";
 
 // ============================================================
-// 4. TOKEN INTERFACE
+// 4. IMPORT SHARED WALLET MANAGEMENT
 // ============================================================
 
-/**
- * Creates an ABI interface for encoding ERC20 transactions.
- */
+import {
+    getSignerContracts,
+    getWalletProvider
+} from "./wallet.js";
+
+// ============================================================
+// 5. TOKEN INTERFACE
+// ============================================================
+
 const tokenInterface = new Interface(TOKEN_ABI);
-
-// ============================================================
-// 5. SIGNER CONTRACTS
-// ============================================================
-
-/**
- * Creates staking contract instances using the Core wallet signer.
- *
- * @returns {Promise<object>} Signer and writable contracts.
- */
-async function getSignerContracts() {
-    const signer = await Transaction.getWalletSigner();
-
-    if (!signer) {
-        throw new Error(
-            "Wallet signer is unavailable."
-        );
-    }
-
-    const address = await signer.getAddress();
-
-    if (!address) {
-        throw new Error(
-            "Unable to retrieve the connected wallet address."
-        );
-    }
-
-    const tokenContract = new Contract(
-        CONFIG.tokenAddress,
-        TOKEN_ABI,
-        signer
-    );
-
-    const stakingContract = new Contract(
-        CONFIG.stakingAddress,
-        STAKING_ABI,
-        signer
-    );
-
-    return {
-        signer,
-        address,
-        tokenContract,
-        stakingContract
-    };
-}
 
 // ============================================================
 // 6. STAKING READ HELPER
@@ -314,9 +275,9 @@ function validatePositionId(positionId) {
         throw new Error("Invalid staking position ID.");
     }
 
-    if (id < 0n) {
+    if (id <= 0n) {
         throw new Error(
-            "Position ID cannot be negative."
+            "Position ID must be greater than zero."
         );
     }
 
@@ -367,7 +328,52 @@ async function getContractCode(address) {
 }
 
 // ============================================================
-// 12. READ JJS BALANCE AND ALLOWANCE
+// 12. WAIT FOR TRANSACTION CONFIRMATION
+// ============================================================
+
+/**
+ * Waits for a submitted transaction without resubmitting it.
+ *
+ * @param {object} transaction - Submitted transaction response.
+ * @returns {Promise<object>} Confirmed transaction receipt.
+ */
+async function waitForTransaction(transaction) {
+    const transactionHash = transaction?.hash;
+
+    if (
+        typeof transactionHash !== "string" ||
+        !/^0x[a-fA-F0-9]{64}$/.test(transactionHash)
+    ) {
+        throw new Error(
+            "Wallet did not return a valid transaction hash."
+        );
+    }
+
+    const provider = await RPC.getHealthyProvider();
+
+    const receipt = await provider.waitForTransaction(
+        transactionHash,
+        CONFIG.transactionConfirmations,
+        CONFIG.transactionTimeout
+    );
+
+    if (!receipt) {
+        throw new Error(
+            "Transaction confirmation timed out. Check the transaction hash before retrying."
+        );
+    }
+
+    if (Number(receipt.status) !== 1) {
+        throw new Error(
+            "Transaction failed on Polygon."
+        );
+    }
+
+    return receipt;
+}
+
+// ============================================================
+// 13. READ JJS BALANCE AND ALLOWANCE
 // ============================================================
 
 /**
@@ -381,15 +387,16 @@ export async function getJJSWalletStatus() {
     try {
         stage = "GET_WALLET_SIGNER";
 
-        const signer = await Transaction.getWalletSigner();
+        const {
+            signer,
+            address
+        } = await getSignerContracts();
 
-        if (!signer) {
+        if (!signer || !address) {
             throw new Error(
                 "Wallet signer is unavailable."
             );
         }
-
-        const address = await signer.getAddress();
 
         stage = "CHECK_NETWORK";
 
@@ -491,7 +498,7 @@ export async function getJJSWalletStatus() {
 }
 
 // ============================================================
-// 13. APPROVE JJS
+// 14. APPROVE JJS
 // ============================================================
 
 /**
@@ -508,20 +515,20 @@ export async function approveJJS(amount) {
 
         stage = "GET_SIGNER";
 
-        const signer = await Transaction.getWalletSigner();
+        const {
+            signer,
+            address
+        } = await getSignerContracts();
 
-        if (!signer) {
+        if (!signer || !address) {
             throw new Error(
                 "Wallet signer is unavailable."
             );
         }
 
-        const signerAddress = await signer.getAddress();
-
         stage = "GET_CORE_PROVIDER";
 
-        const walletProvider =
-            await Transaction.getWalletProvider();
+        const walletProvider = getWalletProvider();
 
         if (
             !walletProvider ||
@@ -565,10 +572,10 @@ export async function approveJJS(amount) {
 
         if (
             accounts[0].toLowerCase() !==
-            signerAddress.toLowerCase()
+            address.toLowerCase()
         ) {
             throw new Error(
-                "AppKit account does not match signer address."
+                "Wallet account does not match signer address."
             );
         }
 
@@ -581,7 +588,7 @@ export async function approveJJS(amount) {
         const currentAllowanceResult =
             await Token.getAllowance(
                 "JJS",
-                signerAddress,
+                address,
                 CONFIG.stakingAddress
             );
 
@@ -589,10 +596,6 @@ export async function approveJJS(amount) {
             currentAllowanceResult.raw;
 
         if (currentAllowance >= parsedAmount) {
-            console.log(
-                "[JJS APPROVE] Already approved."
-            );
-
             return {
                 approved: true,
                 alreadyApproved: true,
@@ -630,7 +633,7 @@ export async function approveJJS(amount) {
         console.log(
             "[JJS APPROVE] Transaction prepared:",
             {
-                from: signerAddress,
+                from: address,
                 to: CONFIG.tokenAddress,
                 spender: CONFIG.stakingAddress,
                 amount: formatUnits(
@@ -645,7 +648,7 @@ export async function approveJJS(amount) {
         const estimatedGas =
             await RPC.rpcRequest(provider =>
                 provider.estimateGas({
-                    from: signerAddress,
+                    from: address,
                     to: CONFIG.tokenAddress,
                     data: approveData,
                     value: 0n
@@ -677,7 +680,7 @@ export async function approveJJS(amount) {
             );
 
         const transactionHash =
-            approvalTransaction.hash;
+            approvalTransaction?.hash;
 
         if (
             typeof transactionHash !== "string" ||
@@ -695,34 +698,16 @@ export async function approveJJS(amount) {
 
         stage = "WAIT_APPROVAL_CONFIRMATION";
 
-        const receiptProvider =
-            await RPC.getHealthyProvider();
-
-        const receipt =
-            await receiptProvider.waitForTransaction(
-                transactionHash,
-                CONFIG.transactionConfirmations,
-                CONFIG.transactionTimeout
-            );
-
-        if (!receipt) {
-            throw new Error(
-                "Approval receipt was not found within the configured timeout. Check the transaction hash before retrying."
-            );
-        }
-
-        if (Number(receipt.status) !== 1) {
-            throw new Error(
-                "Approval transaction failed on Polygon."
-            );
-        }
+        const receipt = await waitForTransaction(
+            approvalTransaction
+        );
 
         stage = "VERIFY_ALLOWANCE";
 
         const updatedAllowanceResult =
             await Token.getAllowance(
                 "JJS",
-                signerAddress,
+                address,
                 CONFIG.stakingAddress
             );
 
@@ -780,7 +765,7 @@ export async function approveJJS(amount) {
 }
 
 // ============================================================
-// 14. STAKE JJS
+// 15. STAKE JJS
 // ============================================================
 
 /**
@@ -819,9 +804,7 @@ export async function stakeJJS(amount, duration) {
             CONFIG.stakingAddress
         );
 
-    const currentAllowance = allowanceResult.raw;
-
-    if (currentAllowance < parsedAmount) {
+    if (allowanceResult.raw < parsedAmount) {
         throw new Error(
             "Insufficient JJS allowance. Approve JJS before staking."
         );
@@ -854,13 +837,9 @@ export async function stakeJJS(amount, duration) {
         parsedDuration
     );
 
-    const receipt = await transaction.wait();
-
-    if (!receipt || Number(receipt.status) !== 1) {
-        throw new Error(
-            "Staking transaction failed."
-        );
-    }
+    const receipt = await waitForTransaction(
+        transaction
+    );
 
     let positionId = null;
 
@@ -873,7 +852,7 @@ export async function stakeJJS(amount, duration) {
                 parsedLog &&
                 parsedLog.name === "Staked" &&
                 parsedLog.args.user.toLowerCase() ===
-                address.toLowerCase()
+                    address.toLowerCase()
             ) {
                 positionId = parsedLog.args.id;
                 break;
@@ -892,7 +871,7 @@ export async function stakeJJS(amount, duration) {
 }
 
 // ============================================================
-// 15. WITHDRAW PRINCIPAL
+// 16. WITHDRAW PRINCIPAL
 // ============================================================
 
 /**
@@ -942,13 +921,9 @@ export async function withdrawPrincipal(positionId) {
     const transaction =
         await stakingContract.withdrawPrincipal(id);
 
-    const receipt = await transaction.wait();
-
-    if (!receipt || Number(receipt.status) !== 1) {
-        throw new Error(
-            "Principal withdrawal failed."
-        );
-    }
+    const receipt = await waitForTransaction(
+        transaction
+    );
 
     return {
         success: true,
@@ -959,11 +934,13 @@ export async function withdrawPrincipal(positionId) {
 }
 
 // ============================================================
-// 16. CLAIM REWARD
+// 17. CLAIM REWARD
 // ============================================================
 
 /**
  * Claims the reward from an eligible staking position.
+ *
+ * Principal withdrawal does not prevent reward claiming.
  *
  * @param {string|number|bigint} positionId - Position ID.
  * @returns {Promise<object>} Reward claim transaction result.
@@ -1005,13 +982,9 @@ export async function claimReward(positionId) {
     const transaction =
         await stakingContract.claimReward(id);
 
-    const receipt = await transaction.wait();
-
-    if (!receipt || Number(receipt.status) !== 1) {
-        throw new Error(
-            "Reward claim failed."
-        );
-    }
+    const receipt = await waitForTransaction(
+        transaction
+    );
 
     return {
         success: true,
