@@ -76,7 +76,7 @@ import {
 } from "./config.js";
 
 // ============================================================
-// 5. WALLET STATE
+// 5. LOCAL WALLET STATE
 // ============================================================
 
 let walletProvider = null;
@@ -88,33 +88,25 @@ let walletSigner = null;
 let walletAddress = null;
 let walletChainId = null;
 
-let providerUnsubscribe = null;
-let accountUnsubscribe = null;
-let networkUnsubscribe = null;
-let stateUnsubscribe = null;
-
 let providerInitialization = null;
 
 // ============================================================
-// 6. PROVIDER TYPE DETECTION
+// 6. SUBSCRIPTION STATE
 // ============================================================
 
-/**
- * Checks whether a provider is a WalletConnect Universal Provider.
- *
- * @param {object} provider - Original wallet provider.
- * @returns {boolean} True if the provider is a Universal Provider.
- */
-function isUniversalProvider(provider) {
-    if (!provider) {
-        return false;
-    }
+const subscriptionListeners = {
+    provider: new Set(),
+    account: new Set(),
+    network: new Set(),
+    state: new Set()
+};
 
-    return Boolean(
-        provider.rpcProviders &&
-        typeof provider.request === "function"
-    );
-}
+const coreSubscriptions = {
+    provider: null,
+    account: null,
+    network: null,
+    state: null
+};
 
 // ============================================================
 // 7. PROVIDER VALIDATION
@@ -127,33 +119,35 @@ function isUniversalProvider(provider) {
  * @returns {boolean} True if the provider is valid.
  */
 export function validateWalletProvider(provider) {
-    if (!provider) {
+    if (
+        !provider ||
+        typeof provider.request !== "function"
+    ) {
         throw new Error(
-            "Wallet provider is unavailable. Reconnect your wallet."
-        );
-    }
-
-    if (typeof provider.request !== "function") {
-        throw new Error(
-            "Invalid wallet provider: request() is unavailable."
+            "Invalid wallet provider. Reconnect your wallet."
         );
     }
 
     return true;
 }
 
-// ============================================================
-// 8. SYNCHRONIZE LOCAL CORE REFERENCES
-// ============================================================
-
 /**
- * Synchronizes local provider references with JosJis Core.
+ * Checks whether a provider is a WalletConnect Universal Provider.
+ *
+ * @param {object} provider - Original wallet provider.
+ * @returns {boolean} True if the provider is a Universal Provider.
  */
-function syncCoreProviderReferences() {
-    walletProvider = Transaction.getWalletProvider();
-
-    return walletProvider;
+function isUniversalProvider(provider) {
+    return Boolean(
+        provider &&
+        provider.rpcProviders &&
+        typeof provider.request === "function"
+    );
 }
+
+// ============================================================
+// 8. LOCAL SIGNER INVALIDATION
+// ============================================================
 
 /**
  * Invalidates local BrowserProvider and signer references.
@@ -161,6 +155,17 @@ function syncCoreProviderReferences() {
 function invalidateLocalSignerReferences() {
     browserProvider = null;
     walletSigner = null;
+}
+
+/**
+ * Synchronizes the local provider reference with JosJis Core.
+ *
+ * @returns {object|null} Core-managed wallet provider.
+ */
+function syncCoreProviderReferences() {
+    walletProvider = Transaction.getWalletProvider();
+
+    return walletProvider;
 }
 
 // ============================================================
@@ -181,19 +186,15 @@ export function setWalletProvider(provider) {
 
     validateWalletProvider(provider);
 
-    const currentCoreProvider =
+    const previousProvider =
         Transaction.getWalletProvider();
 
-    const alreadyCoreProvider =
-        provider === currentCoreProvider;
-
-    const previousProvider = currentCoreProvider;
-
-    if (!alreadyCoreProvider) {
+    if (provider !== previousProvider) {
         Transaction.setWalletProvider(provider);
     }
 
-    walletProvider = Transaction.getWalletProvider();
+    walletProvider =
+        Transaction.getWalletProvider();
 
     if (!walletProvider) {
         throw new Error(
@@ -203,20 +204,12 @@ export function setWalletProvider(provider) {
 
     if (previousProvider !== walletProvider) {
         invalidateLocalSignerReferences();
-        walletAddress = null;
     }
 
-    if (!alreadyCoreProvider) {
-        rawWalletProvider = provider;
-    }
+    rawWalletProvider = provider;
 
     console.log(
         "[JJS Wallet] Provider registered through JosJis Core."
-    );
-
-    console.log(
-        "[JJS Wallet] Core provider available:",
-        Boolean(walletProvider)
     );
 
     console.log(
@@ -247,54 +240,41 @@ export function getWalletProvider() {
 /**
  * Synchronizes local wallet information with the shared AppKit session.
  *
- * @param {string|null} accountAddress - Optional account address.
  * @returns {object|null} Synchronized wallet information.
  */
-export function syncAppKitAccount(accountAddress = null) {
+export function syncAppKitAccount() {
     try {
-        const address =
-            Wallet.getAddress() || accountAddress;
-
+        const address = Wallet.getAddress();
         const chainId = Wallet.getChainId();
 
-        if (!address) {
-            walletAddress = null;
-
-            walletChainId = chainId != null
-                ? Number(chainId)
+        const normalizedAddress =
+            typeof address === "string" &&
+            address.trim()
+                ? address.trim()
                 : null;
 
-            invalidateLocalSignerReferences();
-
-            return null;
-        }
+        const normalizedChainId =
+            chainId !== undefined &&
+            chainId !== null
+                ? Number(chainId)
+                : null;
 
         const previousAddress = walletAddress;
-
-        walletAddress = address;
-
-        walletChainId =
-            chainId !== undefined && chainId !== null
-                ? Number(chainId)
-                : null;
+        const previousChainId = walletChainId;
 
         if (
-            previousAddress &&
-            previousAddress.toLowerCase() !==
-                address.toLowerCase()
+            previousAddress !== normalizedAddress ||
+            previousChainId !== normalizedChainId
         ) {
             invalidateLocalSignerReferences();
         }
 
-        console.log(
-            "[JJS Wallet] AppKit account:",
-            walletAddress
-        );
+        walletAddress = normalizedAddress;
+        walletChainId = normalizedChainId;
 
-        console.log(
-            "[JJS Wallet] Chain ID:",
-            walletChainId
-        );
+        if (!walletAddress) {
+            return null;
+        }
 
         return {
             address: walletAddress,
@@ -336,20 +316,26 @@ export async function initializeWalletProvider() {
                 return walletProvider;
             }
 
-            browserProvider =
+            const initializedBrowserProvider =
                 await Transaction.getBrowserProvider();
 
-            walletProvider =
+            const initializedProvider =
                 Transaction.getWalletProvider();
 
-            if (!walletProvider || !browserProvider) {
+            if (
+                !initializedProvider ||
+                !initializedBrowserProvider
+            ) {
                 throw new Error(
                     "AppKit EVM provider could not be initialized."
                 );
             }
 
+            walletProvider = initializedProvider;
+            browserProvider = initializedBrowserProvider;
+
             console.log(
-                "[JJS Wallet] AppKit provider initialized through Core."
+                "[JJS Wallet] Provider initialized through Core."
             );
 
             return walletProvider;
@@ -374,199 +360,269 @@ export async function initializeWalletProvider() {
 }
 
 // ============================================================
-// 13. SUBSCRIBE APPKIT PROVIDER
+// 13. SUBSCRIPTION MANAGEMENT
 // ============================================================
 
 /**
- * Subscribes to provider changes through JosJis Core Wallet Manager.
+ * Registers a callback and maintains one Core subscription per event.
  *
- * @param {Function} callback - Receives the adapted provider and error.
- * @returns {Function|null} Unsubscribe function.
+ * @param {string} type - Subscription type.
+ * @param {Function} callback - Event callback.
+ * @param {Function} subscribe - Core subscription function.
+ * @param {Function} normalize - Event normalization function.
+ * @returns {Function} Unsubscribe function.
+ */
+function registerSubscription(
+    type,
+    callback,
+    subscribe,
+    normalize
+) {
+    if (typeof callback !== "function") {
+        return () => {};
+    }
+
+    const listeners = subscriptionListeners[type];
+
+    if (!listeners) {
+        throw new Error(
+            "Unsupported wallet subscription type."
+        );
+    }
+
+    listeners.add(callback);
+
+    if (!coreSubscriptions[type]) {
+        const unsubscribe = subscribe(payload => {
+            let normalizedPayload;
+
+            try {
+                normalizedPayload = normalize(payload);
+            } catch (error) {
+                console.error(
+                    `[JJS Wallet] ${type} event error:`,
+                    error
+                );
+
+                return;
+            }
+
+            for (const listener of listeners) {
+                try {
+                    listener(normalizedPayload);
+                } catch (error) {
+                    console.error(
+                        `[JJS Wallet] ${type} callback error:`,
+                        error
+                    );
+                }
+            }
+        });
+
+        coreSubscriptions[type] =
+            typeof unsubscribe === "function"
+                ? unsubscribe
+                : () => {};
+    }
+
+    let active = true;
+
+    return () => {
+        if (!active) {
+            return;
+        }
+
+        active = false;
+        listeners.delete(callback);
+
+        if (listeners.size === 0) {
+            const unsubscribe = coreSubscriptions[type];
+
+            coreSubscriptions[type] = null;
+
+            if (typeof unsubscribe === "function") {
+                unsubscribe();
+            }
+        }
+    };
+}
+
+// ============================================================
+// 14. SUBSCRIBE APPKIT PROVIDER
+// ============================================================
+
+/**
+ * Subscribes to provider changes through JosJis Core.
+ *
+ * @param {Function} callback - Receives provider and error.
+ * @returns {Function} Unsubscribe function.
  */
 export function subscribeWalletProvider(
     callback = () => {}
 ) {
-    if (providerUnsubscribe) {
-        return providerUnsubscribe;
-    }
-
-    let subscriptionActive = true;
-
-    const unsubscribe = Wallet.subscribeProviders(
+    const unsubscribe = registerSubscription(
+        "provider",
+        callback,
+        handler => Wallet.subscribeProviders(handler),
         providers => {
             const provider =
                 providers?.eip155 || null;
 
-            if (!subscriptionActive || !provider) {
-                return;
+            if (!provider) {
+                return null;
             }
 
-            try {
-                setWalletProvider(provider);
+            setWalletProvider(provider);
 
-                console.log(
-                    "[JJS Wallet] Provider received through AppKit."
-                );
-
-                callback(walletProvider, null);
-
-            } catch (error) {
-                console.error(
-                    "[JJS Wallet] Provider subscription error:",
-                    error
-                );
-
-                callback(null, error);
-            }
+            return {
+                provider: walletProvider,
+                error: null
+            };
         }
     );
 
-    providerUnsubscribe = () => {
-        subscriptionActive = false;
+    initializeWalletProvider()
+        .then(provider => {
+            if (!provider) {
+                return;
+            }
 
-        if (typeof unsubscribe === "function") {
-            unsubscribe();
-        }
+            const result = {
+                provider,
+                error: null
+            };
 
-        providerUnsubscribe = null;
-    };
+            for (const listener of subscriptionListeners.provider) {
+                try {
+                    listener(result);
+                } catch (error) {
+                    console.error(
+                        "[JJS Wallet] Provider callback error:",
+                        error
+                    );
+                }
+            }
+        })
+        .catch(error => {
+            const result = {
+                provider: null,
+                error
+            };
 
-    initializeWalletProvider().then(provider => {
-        if (provider && subscriptionActive) {
-            callback(provider, null);
-        }
-    }).catch(error => {
-        if (subscriptionActive) {
-            callback(null, error);
-        }
-    });
+            for (const listener of subscriptionListeners.provider) {
+                try {
+                    listener(result);
+                } catch (callbackError) {
+                    console.error(
+                        "[JJS Wallet] Provider callback error:",
+                        callbackError
+                    );
+                }
+            }
+        });
 
-    return providerUnsubscribe;
+    return unsubscribe;
 }
 
 // ============================================================
-// 14. SUBSCRIBE APPKIT ACCOUNT
+// 15. SUBSCRIBE APPKIT ACCOUNT
 // ============================================================
 
 /**
- * Subscribes to account changes through JosJis Core Wallet Manager.
+ * Subscribes to account changes through JosJis Core.
  *
  * @param {Function} callback - Receives account information.
- * @returns {Function|null} Unsubscribe function.
+ * @returns {Function} Unsubscribe function.
  */
 export function subscribeWalletAccount(
     callback = () => {}
 ) {
-    if (accountUnsubscribe) {
-        return accountUnsubscribe;
-    }
-
-    accountUnsubscribe = Wallet.subscribeAccount(
+    return registerSubscription(
+        "account",
+        callback,
+        handler => Wallet.subscribeAccount(handler),
         account => {
-            if (account?.address) {
-                syncAppKitAccount(account.address);
+            const session = syncAppKitAccount();
 
-                initializeWalletProvider().then(provider => {
-                    callback({
-                        ...account,
-                        address: account.address,
-                        provider
-                    });
-                }).catch(error => {
-                    callback({
-                        ...account,
-                        address: account.address,
-                        provider: null,
-                        error: error?.message ||
-                            "Wallet provider initialization failed."
-                    });
-                });
-
-            } else if (
-                account?.isConnected === false ||
-                account?.address === undefined ||
-                account?.address === null
-            ) {
+            if (!session) {
                 clearWalletSession();
 
-                callback({
+                return {
                     ...account,
                     address: null,
                     provider: null
-                });
+                };
             }
+
+            return {
+                ...account,
+                address: session.address,
+                chainId: session.chainId,
+                provider: Transaction.getWalletProvider()
+            };
         }
     );
-
-    return accountUnsubscribe;
 }
 
 // ============================================================
-// 15. SUBSCRIBE APPKIT NETWORK
+// 16. SUBSCRIBE APPKIT NETWORK
 // ============================================================
 
 /**
- * Subscribes to network changes through JosJis Core Wallet Manager.
+ * Subscribes to network changes through JosJis Core.
  *
  * @param {Function} callback - Receives network information.
- * @returns {Function|null} Unsubscribe function.
+ * @returns {Function} Unsubscribe function.
  */
 export function subscribeWalletNetwork(
     callback = () => {}
 ) {
-    if (networkUnsubscribe) {
-        return networkUnsubscribe;
-    }
-
-    networkUnsubscribe = Wallet.subscribeNetwork(
+    return registerSubscription(
+        "network",
+        callback,
+        handler => Wallet.subscribeNetwork(handler),
         network => {
             const chainId = Wallet.getChainId();
 
             walletChainId =
-                chainId !== undefined && chainId !== null
+                chainId !== undefined &&
+                chainId !== null
                     ? Number(chainId)
                     : null;
 
             invalidateLocalSignerReferences();
 
-            callback({
+            return {
                 ...network,
                 chainId: walletChainId
-            });
+            };
         }
     );
-
-    return networkUnsubscribe;
 }
 
 // ============================================================
-// 16. SUBSCRIBE APPKIT STATE
+// 17. SUBSCRIBE APPKIT STATE
 // ============================================================
 
 /**
  * Subscribes to general AppKit state changes through Core.
  *
  * @param {Function} callback - Receives synchronized wallet state.
- * @returns {Function|null} Unsubscribe function.
+ * @returns {Function} Unsubscribe function.
  */
 export function subscribeWalletState(
     callback = () => {}
 ) {
-    if (stateUnsubscribe) {
-        return stateUnsubscribe;
-    }
-
-    stateUnsubscribe = Wallet.subscribeState(() => {
-        const session = syncAppKitAccount();
-
-        callback(session);
-    });
-
-    return stateUnsubscribe;
+    return registerSubscription(
+        "state",
+        callback,
+        handler => Wallet.subscribeState(handler),
+        () => syncAppKitAccount()
+    );
 }
 
 // ============================================================
-// 17. INITIALIZE APPKIT LISTENERS
+// 18. INITIALIZE APPKIT LISTENERS
 // ============================================================
 
 /**
@@ -596,13 +652,11 @@ export function initializeWalletListeners(
 
     syncAppKitAccount();
 
-    initializeWalletProvider();
-
     return true;
 }
 
 // ============================================================
-// 18. CREATE BROWSER PROVIDER
+// 19. CREATE BROWSER PROVIDER
 // ============================================================
 
 /**
@@ -612,7 +666,7 @@ export function initializeWalletListeners(
  * @returns {Promise<object>} Core BrowserProvider.
  */
 export async function createBrowserProvider(
-    provider = walletProvider
+    provider = null
 ) {
     if (provider) {
         validateWalletProvider(provider);
@@ -641,7 +695,7 @@ export async function createBrowserProvider(
 }
 
 // ============================================================
-// 19. GET CONNECTED WALLET ADDRESS
+// 20. GET CONNECTED WALLET ADDRESS
 // ============================================================
 
 /**
@@ -651,18 +705,22 @@ export async function createBrowserProvider(
  * @returns {Promise<string>} Connected wallet address.
  */
 export async function getConnectedAddress(
-    provider = walletProvider
+    provider = null
 ) {
-    if (provider) {
-        validateWalletProvider(provider);
+    const activeProvider =
+        provider || Transaction.getWalletProvider();
 
-        const accounts = await provider.request({
+    if (activeProvider) {
+        validateWalletProvider(activeProvider);
+
+        const accounts = await activeProvider.request({
             method: "eth_accounts"
         });
 
         if (
             Array.isArray(accounts) &&
-            accounts.length > 0
+            accounts.length > 0 &&
+            typeof accounts[0] === "string"
         ) {
             walletAddress = accounts[0];
 
@@ -684,7 +742,7 @@ export async function getConnectedAddress(
 }
 
 // ============================================================
-// 20. GET SIGNER
+// 21. GET WALLET SIGNER
 // ============================================================
 
 /**
@@ -714,17 +772,19 @@ export async function getWalletSigner(provider = null) {
         );
     }
 
-    walletProvider =
-        Transaction.getWalletProvider();
-
     browserProvider =
         await Transaction.getBrowserProvider();
 
     if (!browserProvider) {
+        invalidateLocalSignerReferences();
+
         throw new Error(
             "JosJis Core BrowserProvider is unavailable."
         );
     }
+
+    walletProvider =
+        Transaction.getWalletProvider();
 
     walletAddress =
         await walletSigner.getAddress();
@@ -738,7 +798,7 @@ export async function getWalletSigner(provider = null) {
 }
 
 // ============================================================
-// 21. GET SIGNER CONTRACTS
+// 22. GET SIGNER CONTRACTS
 // ============================================================
 
 /**
@@ -747,19 +807,15 @@ export async function getWalletSigner(provider = null) {
  * @returns {Promise<object>} Provider, signer, address, and contracts.
  */
 export async function getSignerContracts() {
-    const appKitAddress = Wallet.getAddress();
+    const session = syncAppKitAccount();
 
-    if (!appKitAddress) {
+    if (!session?.address) {
         throw new Error(
             "Wallet is not connected."
         );
     }
 
-    const appKitChainId = Number(
-        Wallet.getChainId()
-    );
-
-    if (appKitChainId !== CONFIG.chainId) {
+    if (session.chainId !== CONFIG.chainId) {
         throw new Error(
             "Please switch your wallet to Polygon Mainnet."
         );
@@ -776,6 +832,8 @@ export async function getSignerContracts() {
     const chainId = Number(network.chainId);
 
     if (chainId !== CONFIG.chainId) {
+        invalidateLocalSignerReferences();
+
         throw new Error(
             "Provider is not connected to Polygon Mainnet."
         );
@@ -785,9 +843,11 @@ export async function getSignerContracts() {
         await signer.getAddress();
 
     if (
-        appKitAddress.toLowerCase() !==
+        session.address.toLowerCase() !==
         address.toLowerCase()
     ) {
+        invalidateLocalSignerReferences();
+
         throw new Error(
             "Wallet account mismatch. Reconnect your wallet."
         );
@@ -824,7 +884,7 @@ export async function getSignerContracts() {
 }
 
 // ============================================================
-// 22. GET WALLET SESSION
+// 23. GET WALLET SESSION
 // ============================================================
 
 /**
@@ -837,10 +897,21 @@ export function getWalletSession() {
         Transaction.getWalletProvider();
 
     const appKitAddress =
-        Wallet.getAddress();
+        Wallet.getAddress() || null;
 
     const appKitChainId =
         Wallet.getChainId();
+
+    const currentAddress =
+        typeof appKitAddress === "string"
+            ? appKitAddress
+            : null;
+
+    const currentChainId =
+        appKitChainId !== undefined &&
+        appKitChainId !== null
+            ? Number(appKitChainId)
+            : null;
 
     return {
         walletProvider,
@@ -848,24 +919,16 @@ export function getWalletSession() {
         browserProvider,
         walletSigner,
 
-        walletAddress:
-            appKitAddress || walletAddress,
+        walletAddress: currentAddress,
+        walletChainId: currentChainId,
 
-        walletChainId:
-            appKitChainId != null
-                ? Number(appKitChainId)
-                : walletChainId,
-
-        connected: Boolean(
-            appKitAddress || walletAddress
-        ),
-
+        connected: Boolean(currentAddress),
         providerReady: Boolean(walletProvider)
     };
 }
 
 // ============================================================
-// 23. CLEAR WALLET SESSION
+// 24. CLEAR WALLET SESSION
 // ============================================================
 
 /**
@@ -885,13 +948,15 @@ export function clearWalletSession() {
     walletAddress = null;
     walletChainId = null;
 
+    providerInitialization = null;
+
     console.info(
         "[JJS Wallet] Local wallet session cleared."
     );
 }
 
 // ============================================================
-// 24. CHECK WALLET CONNECTION
+// 25. CHECK WALLET CONNECTION
 // ============================================================
 
 /**
@@ -901,24 +966,22 @@ export function clearWalletSession() {
  */
 export async function checkWalletConnection() {
     try {
-        const account = Wallet.getAddress();
+        const session = syncAppKitAccount();
 
-        if (!account) {
+        if (!session?.address) {
             throw new Error(
                 "Wallet is not connected."
             );
         }
 
-        const chainId = Wallet.getChainId();
-
-        if (Number(chainId) !== CONFIG.chainId) {
+        if (session.chainId !== CONFIG.chainId) {
             throw new Error(
                 "Please switch your wallet to Polygon Mainnet."
             );
         }
 
         const provider =
-            walletProvider ||
+            Transaction.getWalletProvider() ||
             await initializeWalletProvider();
 
         if (!provider) {
@@ -934,7 +997,7 @@ export async function checkWalletConnection() {
 
         if (
             address.toLowerCase() !==
-            account.toLowerCase()
+            session.address.toLowerCase()
         ) {
             throw new Error(
                 "Wallet account mismatch."
@@ -942,26 +1005,26 @@ export async function checkWalletConnection() {
         }
 
         const browser =
-            await createBrowserProvider(provider);
+            await createBrowserProvider();
 
         const network =
             await browser.getNetwork();
 
-        if (
-            Number(network.chainId) !== CONFIG.chainId
-        ) {
+        const chainId = Number(network.chainId);
+
+        if (chainId !== CONFIG.chainId) {
             throw new Error(
                 "Provider is not connected to Polygon Mainnet."
             );
         }
 
         walletAddress = address;
-        walletChainId = Number(network.chainId);
+        walletChainId = chainId;
 
         return {
             connected: true,
             address,
-            chainId: walletChainId,
+            chainId,
             provider
         };
 
