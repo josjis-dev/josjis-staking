@@ -31,6 +31,10 @@
  * ============================================================
  */
 
+// ============================================================
+// 1. IMPORT MODULES
+// ============================================================
+
 import {
     getJJSBalance,
     getStakingStatus
@@ -50,22 +54,78 @@ import {
 } from "./config.js";
 
 // ============================================================
-// 1. VALIDATE INPUT
+// 2. VALIDATE INPUT
 // ============================================================
 
+/**
+ * Validates an EVM wallet address.
+ *
+ * @param {string} walletAddress - Wallet address.
+ * @returns {boolean} True if valid.
+ */
 function validateWalletAddress(walletAddress) {
     if (
         typeof walletAddress !== "string" ||
         !/^0x[a-fA-F0-9]{40}$/.test(walletAddress)
     ) {
-        throw new Error("A valid wallet address is required.");
+        throw new Error(
+            "A valid wallet address is required."
+        );
     }
+
+    return true;
+}
+
+/**
+ * Validates a non-negative BigInt value.
+ *
+ * @param {*} value - Value to validate.
+ * @param {string} field - Field name.
+ * @returns {bigint} Validated value.
+ */
+function validateBigInt(value, field) {
+    if (
+        typeof value !== "bigint" ||
+        value < 0n
+    ) {
+        throw new Error(
+            `Invalid ${field} response.`
+        );
+    }
+
+    return value;
+}
+
+/**
+ * Validates a non-negative integer.
+ *
+ * @param {*} value - Value to validate.
+ * @param {string} field - Field name.
+ * @returns {number} Validated value.
+ */
+function validateCount(value, field) {
+    if (
+        !Number.isSafeInteger(value) ||
+        value < 0
+    ) {
+        throw new Error(
+            `Invalid ${field} response.`
+        );
+    }
+
+    return value;
 }
 
 // ============================================================
-// 2. CREATE EMPTY DASHBOARD DATA
+// 3. CREATE EMPTY DASHBOARD DATA
 // ============================================================
 
+/**
+ * Creates the default dashboard data structure.
+ *
+ * @param {string} walletAddress - Wallet address.
+ * @returns {object} Empty dashboard data.
+ */
 function createEmptyDashboardData(walletAddress) {
     return {
         walletAddress,
@@ -111,127 +171,137 @@ function createEmptyDashboardData(walletAddress) {
 }
 
 // ============================================================
-// 3. LOAD DASHBOARD OVERVIEW
+// 4. LOAD TOKEN BALANCE
 // ============================================================
 
-export async function loadDashboardOverview(walletAddress) {
-    validateWalletAddress(walletAddress);
-
-    const data = createEmptyDashboardData(walletAddress);
-
-    const [
-        balanceResult,
-        stakingResult
-    ] = await Promise.allSettled([
-        getJJSBalance(walletAddress),
-        getStakingStatus()
-    ]);
-
-    // --------------------------------------------------------
-    // PROCESS TOKEN BALANCE
-    // --------------------------------------------------------
-
-    if (balanceResult.status === "fulfilled") {
-        try {
-            if (typeof balanceResult.value !== "bigint") {
-                throw new Error("Invalid token balance response.");
-            }
-
-            data.balance = balanceResult.value;
-
-            data.balanceFormatted = formatJJS(
-                balanceResult.value
-            );
-
-            data.balanceLoaded = true;
-
-        } catch (error) {
-            data.balanceError = getErrorMessage(error);
-
-            console.error(
-                "[Dashboard] Invalid JJS balance:",
-                error
-            );
-        }
-
-    } else {
-        data.balanceError = getErrorMessage(
-            balanceResult.reason
+/**
+ * Loads and validates the user's JJS token balance.
+ *
+ * @param {object} data - Dashboard data object.
+ * @param {string} walletAddress - Wallet address.
+ */
+async function loadBalance(data, walletAddress) {
+    try {
+        const balance = await getJJSBalance(
+            walletAddress
         );
+
+        data.balance = validateBigInt(
+            balance,
+            "token balance"
+        );
+
+        data.balanceFormatted = formatJJS(
+            data.balance
+        );
+
+        data.balanceLoaded = true;
+
+    } catch (error) {
+        data.balanceError = getErrorMessage(error);
 
         console.error(
             "[Dashboard] JJS balance loading failed:",
-            balanceResult.reason
+            error
         );
     }
+}
 
-    // --------------------------------------------------------
-    // PROCESS GLOBAL STAKING STATUS
-    // --------------------------------------------------------
+// ============================================================
+// 5. LOAD GLOBAL STAKING STATUS
+// ============================================================
 
-    if (stakingResult.status === "fulfilled") {
-        try {
-            const status = stakingResult.value;
+/**
+ * Loads and validates global staking statistics.
+ *
+ * @param {object} data - Dashboard data object.
+ */
+async function loadStakingStatus(data) {
+    try {
+        const status = await getStakingStatus();
 
-            if (!status || typeof status !== "object") {
-                throw new Error("Invalid staking status response.");
-            }
-
-            const requiredValues = [
-                status.availableRewards,
-                status.totalStaked,
-                status.totalReservedRewards,
-                status.nextPositionId
-            ];
-
-            if (
-                requiredValues.some(
-                    value => typeof value !== "bigint"
-                )
-            ) {
-                throw new Error("Invalid staking statistics.");
-            }
-
-            data.stakingPaused = Boolean(status.paused);
-
-            data.availableRewards = status.availableRewards;
-            data.availableRewardsFormatted = formatJJS(
-                status.availableRewards
-            );
-
-            data.totalStaked = status.totalStaked;
-            data.totalStakedFormatted = formatJJS(
-                status.totalStaked
-            );
-
-            data.totalReservedRewards = status.totalReservedRewards;
-            data.totalReservedRewardsFormatted = formatJJS(
-                status.totalReservedRewards
-            );
-
-            data.nextPositionId = status.nextPositionId;
-
-            data.stakingStatusLoaded = true;
-
-        } catch (error) {
-            data.stakingStatusError = getErrorMessage(error);
-
-            console.error(
-                "[Dashboard] Invalid staking status:",
-                error
+        if (
+            !status ||
+            typeof status !== "object"
+        ) {
+            throw new Error(
+                "Invalid staking status response."
             );
         }
 
-    } else {
-        data.stakingStatusError = getErrorMessage(
-            stakingResult.reason
+        data.availableRewards = validateBigInt(
+            status.availableRewards,
+            "available rewards"
         );
+
+        data.totalStaked = validateBigInt(
+            status.totalStaked,
+            "total staked"
+        );
+
+        data.totalReservedRewards = validateBigInt(
+            status.totalReservedRewards,
+            "total reserved rewards"
+        );
+
+        data.nextPositionId = validateBigInt(
+            status.nextPositionId,
+            "next position ID"
+        );
+
+        if (typeof status.paused !== "boolean") {
+            throw new Error(
+                "Invalid staking pause status."
+            );
+        }
+
+        data.stakingPaused = status.paused;
+
+        data.availableRewardsFormatted = formatJJS(
+            data.availableRewards
+        );
+
+        data.totalStakedFormatted = formatJJS(
+            data.totalStaked
+        );
+
+        data.totalReservedRewardsFormatted = formatJJS(
+            data.totalReservedRewards
+        );
+
+        data.stakingStatusLoaded = true;
+
+    } catch (error) {
+        data.stakingStatusError = getErrorMessage(error);
 
         console.error(
             "[Dashboard] Staking status loading failed:",
-            stakingResult.reason
+            error
         );
     }
+}
+
+// ============================================================
+// 6. LOAD DASHBOARD OVERVIEW
+// ============================================================
+
+/**
+ * Loads wallet balance and global staking statistics.
+ *
+ * @param {string} walletAddress - Wallet address.
+ * @returns {Promise<object>} Dashboard overview.
+ */
+export async function loadDashboardOverview(walletAddress) {
+    validateWalletAddress(walletAddress);
+
+    const data = createEmptyDashboardData(
+        walletAddress
+    );
+
+    await Promise.all([
+        loadBalance(data, walletAddress),
+        loadStakingStatus(data)
+    ]);
 
     data.hasErrors = (
         !data.balanceLoaded ||
@@ -242,14 +312,30 @@ export async function loadDashboardOverview(walletAddress) {
 }
 
 // ============================================================
-// 4. LOAD USER POSITIONS
+// 7. LOAD USER POSITIONS
 // ============================================================
 
+/**
+ * Loads the user's staking position summary.
+ *
+ * @param {string} walletAddress - Wallet address.
+ * @param {number} fromBlock - Starting block.
+ * @returns {Promise<object>} Position summary.
+ */
 export async function loadDashboardPositions(
     walletAddress,
     fromBlock = CONFIG.deploymentBlock
 ) {
     validateWalletAddress(walletAddress);
+
+    if (
+        !Number.isSafeInteger(fromBlock) ||
+        fromBlock < 0
+    ) {
+        throw new Error(
+            "Invalid position scan starting block."
+        );
+    }
 
     return getPositionSummary(
         walletAddress,
@@ -258,9 +344,90 @@ export async function loadDashboardPositions(
 }
 
 // ============================================================
-// 5. LOAD COMPLETE DASHBOARD
+// 8. PROCESS USER POSITION SUMMARY
 // ============================================================
 
+/**
+ * Validates and applies the position summary.
+ *
+ * @param {object} data - Dashboard data object.
+ * @param {object} summary - Position summary.
+ */
+function applyPositionSummary(data, summary) {
+    if (
+        !summary ||
+        typeof summary !== "object"
+    ) {
+        throw new Error(
+            "Invalid position summary response."
+        );
+    }
+
+    const totalStaked = validateBigInt(
+        summary.totalStaked,
+        "user total staked"
+    );
+
+    const totalRewards = validateBigInt(
+        summary.totalRewards,
+        "user total rewards"
+    );
+
+    const totalPositions = validateCount(
+        summary.totalPositions,
+        "total positions"
+    );
+
+    const totalWithdrawn = validateCount(
+        summary.totalWithdrawn,
+        "total withdrawn"
+    );
+
+    const totalClaimed = validateCount(
+        summary.totalClaimed,
+        "total claimed"
+    );
+
+    if (!Array.isArray(summary.positions)) {
+        throw new Error(
+            "Invalid positions array."
+        );
+    }
+
+    data.userTotalStaked = totalStaked;
+
+    data.userTotalStakedFormatted =
+        typeof summary.totalStakedFormatted === "string"
+            ? summary.totalStakedFormatted
+            : formatJJS(totalStaked);
+
+    data.userTotalRewards = totalRewards;
+
+    data.userTotalRewardsFormatted =
+        typeof summary.totalRewardsFormatted === "string"
+            ? summary.totalRewardsFormatted
+            : formatJJS(totalRewards);
+
+    data.totalPositions = totalPositions;
+    data.totalWithdrawn = totalWithdrawn;
+    data.totalClaimed = totalClaimed;
+
+    data.positions = summary.positions;
+
+    data.positionsLoaded = true;
+}
+
+// ============================================================
+// 9. LOAD COMPLETE DASHBOARD
+// ============================================================
+
+/**
+ * Loads overview and user position data independently.
+ *
+ * @param {string} walletAddress - Wallet address.
+ * @param {number} fromBlock - Starting block.
+ * @returns {Promise<object>} Complete dashboard data.
+ */
 export async function loadDashboardData(
     walletAddress,
     fromBlock = CONFIG.deploymentBlock
@@ -277,19 +444,7 @@ export async function loadDashboardData(
             fromBlock
         );
 
-        data.userTotalStaked = summary.totalStaked;
-        data.userTotalStakedFormatted = summary.totalStakedFormatted;
-
-        data.userTotalRewards = summary.totalRewards;
-        data.userTotalRewardsFormatted = summary.totalRewardsFormatted;
-
-        data.totalPositions = summary.totalPositions;
-        data.totalWithdrawn = summary.totalWithdrawn;
-        data.totalClaimed = summary.totalClaimed;
-
-        data.positions = summary.positions;
-
-        data.positionsLoaded = true;
+        applyPositionSummary(data, summary);
 
     } catch (error) {
         data.positionError = getErrorMessage(error);
@@ -310,11 +465,21 @@ export async function loadDashboardData(
 }
 
 // ============================================================
-// 6. RENDER DASHBOARD
+// 10. RENDER DASHBOARD
 // ============================================================
 
+/**
+ * Renders formatted dashboard values.
+ *
+ * @param {object} elements - Dashboard DOM elements.
+ * @param {object} data - Dashboard data.
+ */
 export function renderDashboard(elements, data) {
-    if (!elements || !data) {
+    if (
+        !elements ||
+        !data ||
+        typeof data !== "object"
+    ) {
         return;
     }
 
@@ -335,7 +500,7 @@ export function renderDashboard(elements, data) {
     for (const [key, value] of Object.entries(values)) {
         const element = elements[key];
 
-        if (element) {
+        if (element && value !== undefined) {
             element.textContent = value;
         }
     }
@@ -346,12 +511,32 @@ export function renderDashboard(elements, data) {
                 ? (data.stakingPaused ? "Paused" : "Active")
                 : "Unavailable";
     }
+
+    if (elements.balanceError) {
+        elements.balanceError.textContent =
+            data.balanceError || "";
+    }
+
+    if (elements.stakingStatusError) {
+        elements.stakingStatusError.textContent =
+            data.stakingStatusError || "";
+    }
+
+    if (elements.positionError) {
+        elements.positionError.textContent =
+            data.positionError || "";
+    }
 }
 
 // ============================================================
-// 7. CLEAR DASHBOARD
+// 11. CLEAR DASHBOARD
 // ============================================================
 
+/**
+ * Resets dashboard elements after wallet disconnection.
+ *
+ * @param {object} elements - Dashboard DOM elements.
+ */
 export function clearDashboard(elements) {
     if (!elements) {
         return;
@@ -370,7 +555,11 @@ export function clearDashboard(elements) {
         totalWithdrawn: "0",
         totalClaimed: "0",
 
-        stakingStatus: "Disconnected"
+        stakingStatus: "Disconnected",
+
+        balanceError: "",
+        stakingStatusError: "",
+        positionError: ""
     };
 
     for (const [key, value] of Object.entries(resetValues)) {
