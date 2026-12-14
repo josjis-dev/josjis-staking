@@ -1,0 +1,63 @@
+
+name: Update Project Tree
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-tree:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate directory tree
+        run: |
+          python3 - <<'PY'
+          import os
+
+          excluded = {
+              ".git",
+              ".github",
+              "node_modules"
+          }
+
+          output = ["# Project Directory Tree", "", "```text"]
+
+          for root, dirs, files in os.walk("."):
+              dirs[:] = sorted(
+                  d for d in dirs if d not in excluded
+              )
+              files = sorted(files)
+
+              level = root.count(os.sep)
+              name = os.path.basename(root) if root != "." else os.path.basename(os.getcwd())
+
+              if root == ".":
+                  output.append(name + "/")
+              else:
+                  output.append("    " * level + name + "/")
+
+              for filename in files:
+                  output.append("    " * (level + 1) + filename)
+
+          output.extend(["```", ""])
+          
+          with open("PROJECT-TREE.md", "w", encoding="utf-8") as file:
+              file.write("\n".join(output))
+          PY
+
+      - name: Commit updated tree
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PROJECT-TREE.md
+          git diff --cached --quiet || git commit -m "Update project directory tree"
+          git push
