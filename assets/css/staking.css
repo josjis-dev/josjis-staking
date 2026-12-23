@@ -1,1 +1,884 @@
+/* =========================================
+   PROJECT: josjis
+   MODULE: STAKING STYLES
+   PURPOSE: Responsive staking application UI
+========================================= */
 
+/* GLOBAL THEME */
+
+:root {
+    color-scheme: dark;
+
+    --staking-background: #0c0914;
+    --staking-surface: #151020;
+    --staking-surface-light: #1d172b;
+    --staking-primary: #8b5cf6;
+    --staking-primary-hover: #a78bfa;
+    --staking-accent: #c084fc;
+    --staking-text: #f5f3ff;
+    --staking-text-secondary: #b8aec9;
+    --staking-muted: #8e849f;
+    --staking-border: rgba(255, 255, 255, 0.09);
+    --staking-success: #34d399;
+    --staking-radius: 16px;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    min-height: 100%;
+    width: 100%;
+    background: var(--staking-background);
+    overflow-x: clip;
+    scroll-behavior: smooth;
+}
+
+body {
+    min-height: 100vh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: var(--staking-background);
+    color: var(--staking-text);
+    font-family:
+        Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Arial,
+        sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+button,
+a {
+    -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg {
+    max-width: 100%;
+}
+
+#josjis-shared-header,
+#josjis-shared-footer {
+    width: 100%;
+    max-width: 100%;
+}
+
+/* STAKING PAGE */
+
+.staking-page {
+    position: relative;
+    isolation: isolate;
+    width: min(100%, 1100px);
+    min-width: 0;
+    margin: 0 auto;
+    padding: 38px 22px 55px;
+    color: var(--staking-text);
+    overflow-wrap: anywhere;
+}
+
+.staking-page * {
+    min-width: 0;
+}
+
+/* PAGE HEADER */
+
+.staking-hero {
+    margin-bottom: 30px;
+}
+
+.staking-label {
+    color: var(--staking-accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+}
+
+.staking-hero h1 {
+    color: #ffffff;
+    font-size: clamp(30px, 5vw, 44px);
+    font-weight: 850;
+    line-height: 1.2;
+    letter-spacing: -1px;
+    margin: 0 0 14px;
+}
+
+.staking-hero p {
+    max-width: 620px;
+    color: var(--staking-text-secondary);
+    font-size: 14px;
+    line-height: 1.8;
+    margin: 0 0 22px;
+}
+
+.staking-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #c4a5fd;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 750;
+    transition: color 0.2s ease;
+}
+
+.staking-back-link:hover {
+    color: #ffffff;
+}
+
+/* STAKING CARD */
+
+.staking-card {
+    width: 100%;
+    min-width: 0;
+    background:
+        linear-gradient(
+            145deg,
+            #21172f 0%,
+            #171020 55%,
+            #120e1b 100%
+        );
+    border: 1px solid rgba(180, 130, 255, 0.17);
+    border-radius: var(--staking-radius);
+    padding: 25px;
+    margin-bottom: 22px;
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.28);
+}
+
+.staking-card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.staking-card-heading h2,
+.staking-section-heading h2,
+.reward-info h2 {
+    color: #ffffff;
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.3;
+    margin: 0;
+}
+
+/* WALLET STATUS */
+
+.staking-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    padding: 7px 13px;
+    border-radius: 30px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #d4c8e5;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.staking-address {
+    width: 100%;
+    min-width: 0;
+    background: rgba(0, 0, 0, 0.24);
+    border: 1px solid var(--staking-border);
+    border-radius: 11px;
+    padding: 14px;
+    margin-bottom: 16px;
+    color: #d2c6e2;
+    font-size: 12px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.staking-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* BUTTONS */
+
+.staking-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 46px;
+    padding: 12px 20px;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #914ee8, #6734b4);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 800;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        transform 0.2s ease,
+        opacity 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.staking-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 22px rgba(140, 75, 223, 0.28);
+}
+
+.staking-button.secondary {
+    background: rgba(255, 255, 255, 0.055);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #e0d3f5;
+}
+
+.staking-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.staking-button.full-width {
+    width: 100%;
+    margin-top: 20px;
+}
+
+/* MESSAGES */
+
+.staking-message {
+    color: var(--staking-text-secondary);
+    font-size: 12px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    margin: 14px 0 0;
+}
+
+/* NETWORK INFORMATION */
+
+.staking-network {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    width: 100%;
+    min-width: 0;
+    background: rgba(16, 185, 129, 0.09);
+    border: 1px solid rgba(52, 211, 153, 0.2);
+    border-radius: 12px;
+    padding: 14px 17px;
+    margin-bottom: 35px;
+    color: #a7f3d0;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.staking-network > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.network-dot {
+    display: inline-block;
+    flex: 0 0 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--staking-success);
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.55);
+}
+
+/* STAKING SECTION */
+
+.staking-section {
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 35px;
+}
+
+.staking-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.staking-section-heading h2 {
+    font-size: 23px;
+}
+
+/* REFRESH BUTTON */
+
+.refresh-button {
+    min-height: 38px;
+    padding: 9px 14px;
+    border: 1px solid var(--staking-border);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.055);
+    color: #ddcafa;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.refresh-button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.11);
+}
+
+.refresh-button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* STAKING OVERVIEW */
+
+.staking-overview-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+    min-width: 0;
+}
+
+.staking-stat-card {
+    min-width: 0;
+    background: linear-gradient(145deg, #21182e, #171120);
+    border: 1px solid rgba(180, 130, 255, 0.14);
+    border-radius: 15px;
+    padding: 19px;
+}
+
+.staking-stat-card span {
+    display: block;
+    color: var(--staking-text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+    margin-bottom: 12px;
+}
+
+.staking-stat-card strong {
+    display: block;
+    color: #ffffff;
+    font-size: clamp(16px, 2.5vw, 25px);
+    font-weight: 850;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.staking-stat-card small {
+    display: block;
+    color: #c4a5fd;
+    font-size: 11px;
+    margin-top: 7px;
+}
+
+/* STAKING FORM */
+
+.staking-form-group {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 20px;
+}
+
+.staking-form-group label {
+    display: block;
+    color: #e9ddf8;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 10px;
+}
+
+.staking-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(180, 130, 255, 0.22);
+    border-radius: 11px;
+    padding: 0 14px;
+}
+
+.staking-input-wrapper:focus-within {
+    border-color: #a78bfa;
+    box-shadow: 0 0 0 3px rgba(166, 106, 241, 0.12);
+}
+
+.staking-input-wrapper input {
+    display: block;
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: 52px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ffffff;
+    font-size: 16px;
+}
+
+.staking-input-wrapper input::placeholder {
+    color: #887d99;
+}
+
+.staking-input-wrapper input:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.staking-input-wrapper span {
+    flex: 0 0 auto;
+    color: #d0b4ff;
+    font-size: 13px;
+    font-weight: 850;
+}
+
+.max-button {
+    display: block;
+    margin: 9px 0 0 auto;
+    background: transparent;
+    border: none;
+    color: #c4a5fd;
+    font-size: 11px;
+    font-weight: 850;
+    cursor: pointer;
+}
+
+.max-button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* LOCK INFORMATION */
+
+.staking-lock-info {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    margin: 20px 0;
+}
+
+.staking-lock-info > div {
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--staking-border);
+    border-radius: 11px;
+    padding: 14px;
+}
+
+.staking-lock-info span {
+    display: block;
+    color: var(--staking-text-secondary);
+    font-size: 11px;
+    margin-bottom: 8px;
+}
+
+.staking-lock-info strong {
+    display: block;
+    color: #ffffff;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+/* NOTICE */
+
+.staking-notice {
+    width: 100%;
+    min-width: 0;
+    padding: 15px;
+    border-radius: 11px;
+    background: rgba(185, 140, 255, 0.075);
+    border: 1px solid rgba(185, 140, 255, 0.17);
+}
+
+.staking-notice strong {
+    display: block;
+    color: #ddc2ff;
+    font-size: 12px;
+    margin-bottom: 9px;
+}
+
+.staking-notice p {
+    color: #c4b8d3;
+    font-size: 12px;
+    line-height: 1.7;
+    margin: 6px 0;
+}
+
+/* STAKING POSITIONS */
+
+.staking-positions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    width: 100%;
+    min-width: 0;
+}
+
+.position-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    padding: 22px;
+    background: linear-gradient(145deg, #21172f, #15101e);
+    border: 1px solid rgba(180, 130, 255, 0.18);
+    border-radius: 16px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+}
+
+.position-card h3 {
+    color: #ffffff;
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.4;
+    margin: 0 0 5px;
+}
+
+.position-card p {
+    color: #c5b8d4;
+    font-size: 13px;
+    line-height: 1.7;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.position-card .position-countdown {
+    color: #d0b4ff;
+    font-weight: 750;
+}
+
+.position-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.position-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 11px 17px;
+    border: 1px solid rgba(180, 130, 255, 0.25);
+    border-radius: 10px;
+    background: linear-gradient(135deg, #914ee8, #6734b4);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    transition:
+        transform 0.2s ease,
+        opacity 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.position-actions button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 20px rgba(140, 75, 223, 0.25);
+}
+
+.position-actions button[data-action="withdraw"] {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(180, 130, 255, 0.3);
+    color: #e0d0f5;
+}
+
+.position-actions button[data-action="claim"] {
+    background: linear-gradient(135deg, #914ee8, #6734b4);
+    color: #ffffff;
+}
+
+.position-actions button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+/* EMPTY STATE */
+
+.staking-empty-state {
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+    padding: 35px 20px;
+    background: rgba(32, 23, 46, 0.75);
+    border: 1px dashed rgba(180, 130, 255, 0.23);
+    border-radius: 16px;
+}
+
+.empty-icon {
+    font-size: 35px;
+    margin-bottom: 12px;
+}
+
+.staking-empty-state h3 {
+    color: #ffffff;
+    font-size: 17px;
+    margin: 0 0 9px;
+}
+
+.staking-empty-state p {
+    color: var(--staking-text-secondary);
+    font-size: 12px;
+    line-height: 1.7;
+    margin: 0;
+}
+
+/* REWARD INFORMATION */
+
+.reward-info {
+    border-color: rgba(180, 130, 255, 0.22);
+}
+
+.reward-info h2 {
+    margin-bottom: 13px;
+}
+
+.reward-info p {
+    color: #c4b8d3;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+/* SECURITY NOTE */
+
+.staking-note {
+    width: 100%;
+    min-width: 0;
+    padding: 20px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--staking-border);
+    border-radius: 14px;
+    margin-bottom: 30px;
+}
+
+.staking-note h3 {
+    color: #e9ddf8;
+    font-size: 15px;
+    margin: 0 0 12px;
+}
+
+.staking-note p {
+    color: var(--staking-text-secondary);
+    font-size: 12px;
+    line-height: 1.8;
+    margin: 8px 0;
+}
+
+/* FOOTER */
+
+.staking-footer {
+    width: 100%;
+    text-align: center;
+    color: var(--staking-muted);
+    font-size: 11px;
+    padding: 20px 0;
+}
+
+/* TABLET */
+
+@media (max-width: 800px) {
+    .staking-overview-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .staking-page {
+        max-width: 680px;
+    }
+}
+
+/* MOBILE */
+
+@media (max-width: 520px) {
+    body {
+        font-size: 14px;
+    }
+
+    .staking-page {
+        width: 100%;
+        padding: 27px 15px 42px;
+    }
+
+    .staking-hero {
+        margin-bottom: 25px;
+    }
+
+    .staking-hero h1 {
+        font-size: 31px;
+        letter-spacing: -0.7px;
+    }
+
+    .staking-hero p {
+        font-size: 13px;
+        line-height: 1.75;
+    }
+
+    .staking-card {
+        padding: 19px;
+        border-radius: 15px;
+    }
+
+    .staking-card-heading h2,
+    .staking-section-heading h2,
+    .reward-info h2 {
+        font-size: 19px;
+    }
+
+    .staking-status {
+        font-size: 10px;
+    }
+
+    .staking-actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .staking-actions .staking-button {
+        width: 100%;
+    }
+
+    .staking-network {
+        padding: 13px;
+        font-size: 11px;
+        margin-bottom: 28px;
+    }
+
+    .staking-overview-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .staking-stat-card {
+        padding: 14px;
+        border-radius: 12px;
+    }
+
+    .staking-stat-card span {
+        font-size: 10px;
+        margin-bottom: 9px;
+    }
+
+    .staking-stat-card strong {
+        font-size: 18px;
+    }
+
+    .staking-stat-card small {
+        font-size: 10px;
+    }
+
+    .staking-section-heading {
+        align-items: center;
+    }
+
+    .staking-lock-info {
+        gap: 9px;
+    }
+
+    .staking-lock-info > div {
+        padding: 12px;
+    }
+
+    .staking-lock-info strong {
+        font-size: 13px;
+    }
+
+    .position-card {
+        padding: 17px;
+        border-radius: 14px;
+    }
+
+    .position-card h3 {
+        font-size: 17px;
+    }
+
+    .position-actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .position-actions button {
+        width: 100%;
+        min-height: 46px;
+    }
+
+    .staking-note {
+        padding: 16px;
+    }
+}
+
+/* SMALL MOBILE */
+
+@media (max-width: 360px) {
+    .staking-page {
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+
+    .staking-card {
+        padding: 15px;
+    }
+
+    .staking-overview-grid {
+        gap: 8px;
+    }
+
+    .staking-stat-card {
+        padding: 11px;
+    }
+
+    .staking-stat-card strong {
+        font-size: 16px;
+    }
+
+    .staking-network {
+        font-size: 10px;
+    }
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
