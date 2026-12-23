@@ -1,7 +1,7 @@
 
 /**
  * ============================================================
- * PROJECT: JOSJIS
+ * PROJECT: josjis
  * MODULE: STAKING CONTRACTS
  * FILE: modules/contracts.js
  * NETWORK: Polygon Mainnet
@@ -12,20 +12,14 @@
  * and JosJis staking smart contracts.
  *
  * RESPONSIBILITIES:
- * 1. Use JosJis Core RPC Manager for blockchain reads.
- * 2. Use JosJis Core Token Manager for ERC-20 operations.
- * 3. Create read-only staking contract instances.
- * 4. Validate the configured network and contract deployments.
- * 5. Verify the staking contract uses the expected JJS token.
- * 6. Read global staking status and duration configurations.
- * 7. Retrieve individual staking positions.
- * 8. Read wallet JJS balances and staking allowances.
- *
- * ARCHITECTURE:
- * - Core RPC Manager: Shared Polygon RPC and failover.
- * - Core Token Manager: ERC-20 balance and allowance reads.
- * - config.js: Staking addresses and ABI definitions.
- * - config-loader.js: Central application configuration.
+ * - Use JosJis Core RPC Manager for blockchain reads.
+ * - Use JosJis Core Token Manager for ERC-20 operations.
+ * - Create read-only staking contract instances.
+ * - Validate the configured network and deployments.
+ * - Verify the staking contract uses the expected JJS token.
+ * - Read global staking status and duration configurations.
+ * - Retrieve individual staking positions.
+ * - Read wallet JJS balances and staking allowances.
  *
  * This module does not create its own RPC provider.
  * ============================================================
@@ -67,13 +61,16 @@ if (typeof Contract !== "function") {
 }
 
 // ============================================================
-// 3. IMPORT JOSJIS CORE
+// 3. IMPORT JOSJIS CORE PUBLIC API
 // ============================================================
 
 import {
-    RPC,
+    RPC
+} from "https://josjis.dev/assets/js/core/public/rpc.js";
+
+import {
     Token
-} from "https://josjis.dev/assets/js/core/index.js";
+} from "https://josjis.dev/assets/js/core/public/token.js";
 
 // ============================================================
 // 4. IMPORT STAKING CONFIGURATION
@@ -120,7 +117,10 @@ if (
     );
 }
 
-if (!Array.isArray(STAKING_ABI) || STAKING_ABI.length === 0) {
+if (
+    !Array.isArray(STAKING_ABI) ||
+    STAKING_ABI.length === 0
+) {
     throw new Error(
         "Staking contract ABI is unavailable."
     );
@@ -130,13 +130,6 @@ if (!Array.isArray(STAKING_ABI) || STAKING_ABI.length === 0) {
 // 6. ERROR HANDLER
 // ============================================================
 
-/**
- * Extracts a readable message from common ethers and JSON-RPC
- * error response structures.
- *
- * @param {Error|object|string} error - Original error.
- * @returns {string} Readable error message.
- */
 function getRpcErrorMessage(error) {
     if (typeof error === "string") {
         return error;
@@ -152,15 +145,6 @@ function getRpcErrorMessage(error) {
     );
 }
 
-/**
- * Executes a read operation and adds a descriptive label
- * when the operation fails.
- *
- * @param {string} label - Name of the read operation.
- * @param {Function} callback - Asynchronous operation.
- * @returns {Promise<*>} Operation result.
- * @throws {Error} Labeled error.
- */
 async function readWithLabel(label, callback) {
     try {
         return await callback();
@@ -181,12 +165,6 @@ async function readWithLabel(label, callback) {
 // 7. INPUT VALIDATION
 // ============================================================
 
-/**
- * Validates an EVM wallet address.
- *
- * @param {string} address - Wallet address.
- * @returns {string} Validated address.
- */
 function validateWalletAddress(address) {
     if (
         typeof address !== "string" ||
@@ -200,13 +178,6 @@ function validateWalletAddress(address) {
     return address;
 }
 
-/**
- * Converts an integer-like value into a positive BigInt.
- *
- * @param {number|string|bigint} value - Input value.
- * @param {string} label - Input description.
- * @returns {bigint} Validated positive integer.
- */
 function validatePositiveInteger(value, label) {
     let result;
 
@@ -235,12 +206,6 @@ function validatePositiveInteger(value, label) {
     return result;
 }
 
-/**
- * Validates a raw token amount returned by Core Token Manager.
- *
- * @param {*} result - Token Manager response.
- * @returns {bigint} Raw token amount.
- */
 function extractRawAmount(result) {
     const raw = result?.raw;
 
@@ -267,9 +232,6 @@ function extractRawAmount(result) {
  * Returns the active provider managed by JosJis Core.
  *
  * This function does not create a new RPC provider.
- *
- * @returns {object} Active Core RPC provider.
- * @throws {Error} If the Core provider is unavailable.
  */
 export function getRpcProvider() {
     const provider = RPC.getProvider();
@@ -296,12 +258,6 @@ export function getRpcProvider() {
 // 9. NETWORK VALIDATION
 // ============================================================
 
-/**
- * Verifies that a provider is connected to the configured network.
- *
- * @param {object} provider - Core RPC provider.
- * @returns {Promise<object>} Network information.
- */
 async function assertConfiguredNetwork(provider) {
     const network = await provider.getNetwork();
 
@@ -322,16 +278,11 @@ async function assertConfiguredNetwork(provider) {
 // ============================================================
 
 /**
- * Creates read-only token and staking contract instances.
+ * Returns read-only token and staking contract instances.
  *
- * This compatibility helper returns contracts connected to
- * the current Core provider. Subsequent calls made directly
- * through these instances do not independently invoke Core
- * RPC failover.
- *
- * Use the exported read functions below for managed reads.
- *
- * @returns {object} Read-only provider and contract instances.
+ * Direct calls through these instances use the provider
+ * returned by Core. Use managed read functions below when
+ * RPC failover is required.
  */
 export function getReadContracts() {
     const provider = getRpcProvider();
@@ -360,12 +311,6 @@ export function getReadContracts() {
 
 /**
  * Executes a staking contract read through Core RPC Manager.
- *
- * The RPC Manager supplies the provider for each request,
- * allowing endpoint failover to be handled centrally.
- *
- * @param {Function} callback - Contract read operation.
- * @returns {Promise<*>} Contract read result.
  */
 async function readStaking(callback) {
     return RPC.rpcRequest(async provider => {
@@ -385,11 +330,6 @@ async function readStaking(callback) {
 // 12. VALIDATE STAKING CONTRACT
 // ============================================================
 
-/**
- * Validates the configured network and deployed contracts.
- *
- * @returns {Promise<object>} Contract validation result.
- */
 export async function validateStakingContract() {
     try {
         const result = await readWithLabel(
@@ -482,11 +422,6 @@ export async function validateStakingContract() {
 // 13. READ STAKING STATUS
 // ============================================================
 
-/**
- * Retrieves the current global staking contract status.
- *
- * @returns {Promise<object>} Global staking statistics.
- */
 export async function getStakingStatus() {
     return readWithLabel(
         "Staking status",
@@ -520,12 +455,6 @@ export async function getStakingStatus() {
 // 14. READ DURATION CONFIGURATION
 // ============================================================
 
-/**
- * Retrieves the reward configuration for a staking duration.
- *
- * @param {number|string|bigint} duration - Duration in seconds.
- * @returns {Promise<object>} Duration configuration.
- */
 export async function getDurationConfig(duration) {
     const validatedDuration = validatePositiveInteger(
         duration,
@@ -551,12 +480,6 @@ export async function getDurationConfig(duration) {
 // 15. READ USER POSITION
 // ============================================================
 
-/**
- * Retrieves an individual staking position by its ID.
- *
- * @param {number|string|bigint} positionId - Position ID.
- * @returns {Promise<object>} Staking position information.
- */
 export async function getPosition(positionId) {
     const validatedPositionId = validatePositiveInteger(
         positionId,
@@ -586,12 +509,6 @@ export async function getPosition(positionId) {
 // 16. READ TOKEN BALANCE
 // ============================================================
 
-/**
- * Retrieves the JJS token balance of a wallet.
- *
- * @param {string} walletAddress - Wallet address to query.
- * @returns {Promise<bigint>} JJS balance in base units.
- */
 export async function getJJSBalance(walletAddress) {
     const address = validateWalletAddress(walletAddress);
 
@@ -612,14 +529,6 @@ export async function getJJSBalance(walletAddress) {
 // 17. READ TOKEN ALLOWANCE
 // ============================================================
 
-/**
- * Retrieves the JJS allowance granted to the staking contract.
- *
- * This function does not request or modify token approval.
- *
- * @param {string} walletAddress - Token owner's wallet address.
- * @returns {Promise<bigint>} Approved amount in base units.
- */
 export async function getJJSAllowance(walletAddress) {
     const address = validateWalletAddress(walletAddress);
 
