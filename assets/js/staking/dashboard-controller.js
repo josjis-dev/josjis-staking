@@ -27,12 +27,16 @@ export function createDashboardController({
         return Boolean(
             address &&
             state.walletAddress &&
+            typeof address === "string" &&
             address.toLowerCase() ===
                 state.walletAddress.toLowerCase()
         );
     }
 
-    function isCurrentDashboardRequest(sequence, address) {
+    function isCurrentDashboardRequest(
+        sequence,
+        address
+    ) {
         return (
             sequence === control.dashboardRefreshSequence &&
             isActiveWallet(address) &&
@@ -46,7 +50,7 @@ export function createDashboardController({
             elements.availableBalance
         ) {
             elements.availableBalance.textContent =
-                data.balanceFormatted;
+                data.balanceFormatted || "0";
         }
 
         if (data.stakingStatusLoaded) {
@@ -65,7 +69,7 @@ export function createDashboardController({
         if (elements.totalStaked) {
             elements.totalStaked.textContent =
                 summary.totalStakedFormatted ||
-                formatJJS(summary.totalStaked || 0n);
+                formatJJS(summary.totalStaked ?? 0n);
         }
 
         if (elements.activePositions) {
@@ -76,7 +80,7 @@ export function createDashboardController({
         if (elements.pendingRewards) {
             elements.pendingRewards.textContent =
                 summary.totalRewardsFormatted ||
-                formatJJS(summary.totalRewards || 0n);
+                formatJJS(summary.totalRewards ?? 0n);
         }
 
         if (typeof renderPositions === "function") {
@@ -88,9 +92,6 @@ export function createDashboardController({
         walletAddress,
         requestSequence
     ) {
-        state.refreshing = true;
-        updateActionButtons();
-
         try {
             const overview = await loadDashboardOverview(
                 walletAddress
@@ -139,17 +140,6 @@ export function createDashboardController({
                     "error"
                 );
             }
-
-        } finally {
-            if (
-                isCurrentDashboardRequest(
-                    requestSequence,
-                    walletAddress
-                )
-            ) {
-                state.refreshing = false;
-                updateActionButtons();
-            }
         }
     }
 
@@ -157,14 +147,6 @@ export function createDashboardController({
         walletAddress,
         requestSequence
     ) {
-        state.positionsLoading = true;
-
-        if (typeof renderPositions === "function") {
-            renderPositions(state.positions);
-        }
-
-        updateActionButtons();
-
         try {
             const summary = await loadDashboardPositions(
                 walletAddress
@@ -198,25 +180,6 @@ export function createDashboardController({
                     getErrorMessage(error),
                     "error"
                 );
-            }
-
-        } finally {
-            if (
-                isCurrentDashboardRequest(
-                    requestSequence,
-                    walletAddress
-                )
-            ) {
-                state.positionsLoading = false;
-
-                updateActionButtons();
-
-                if (
-                    state.positions.length === 0 &&
-                    typeof renderPositions === "function"
-                ) {
-                    renderPositions([]);
-                }
             }
         }
     }
@@ -307,6 +270,15 @@ export function createDashboardController({
                 const requestSequence =
                     ++control.dashboardRefreshSequence;
 
+                state.refreshing = true;
+                state.positionsLoading = true;
+
+                updateActionButtons();
+
+                if (typeof renderPositions === "function") {
+                    renderPositions(state.positions);
+                }
+
                 try {
                     await executeDashboardRefresh(
                         walletAddress,
@@ -343,6 +315,13 @@ export function createDashboardController({
                         state.positionsLoading = false;
 
                         updateActionButtons();
+
+                        if (
+                            state.positions.length === 0 &&
+                            typeof renderPositions === "function"
+                        ) {
+                            renderPositions([]);
+                        }
                     }
                 }
             }
@@ -366,6 +345,9 @@ export function createDashboardController({
     }
 
     function clearDashboardUI() {
+        control.dashboardRefreshSequence++;
+        control.dashboardRefreshPending = false;
+
         state.positions = [];
         state.refreshing = false;
         state.positionsLoading = false;
