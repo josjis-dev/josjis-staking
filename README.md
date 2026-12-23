@@ -1,202 +1,287 @@
-josjis-staking
+josjis staking
 
-Official JosJis Staking Application
+A dedicated staking application for the JosJis ecosystem.
 
-The official decentralized application for interacting with the JosJis (JJS) staking smart contract on Polygon Mainnet.
+Website: https://staking.josjis.dev
+Main Website: https://josjis.dev
+Repository: https://github.com/josjis-dev/josjis-staking
 
-- Website: https://josjis.dev/
-- Staking Application: https://staking.josjis.dev/
-- Network: Polygon Mainnet
-- Chain ID: 137
-- Token: JJS
+Overview
 
----
+josjis staking provides a web interface for interacting with the JosJis staking smart contract on Polygon.
 
-About
+The application supports:
 
-"josjis-staking" is a Web3 application that provides an interface for users to interact with the deployed JosJis staking smart contract.
+- Wallet connection and account synchronization.
+- JJS token balance display.
+- Staking with configurable durations.
+- Reward estimation.
+- Staking position management.
+- Principal withdrawal.
+- Reward claiming.
+- Dashboard refresh and position tracking.
+- Transaction status feedback.
 
-The application provides the following functionality:
+The application uses the central JosJis infrastructure for configuration and shared Web3 functionality.
 
-- Connect a compatible Web3 wallet.
-- View JJS token balances.
-- Review available staking durations.
-- Approve JJS token spending.
-- Create staking positions.
-- Monitor active and completed positions.
-- View staking principal and reward information.
-- Withdraw eligible staking principal.
-- Claim eligible staking rewards.
+Architecture
 
-All blockchain interactions target Polygon Mainnet.
+The JosJis ecosystem follows a centralized infrastructure architecture.
+
+"josjis.dev" is the central source for shared services, while each subdomain provides its own application functionality.
+
+Central infrastructure
+
+The main JosJis website provides:
+
+- Central application configuration.
+- Web3 Core services.
+- RPC management.
+- Network and contract registries.
+- Wallet management.
+- Transaction management.
+- Shared UI components.
+- Explorer and network metadata.
+
+Staking application
+
+The staking subdomain contains application-specific functionality:
+
+- Staking interface.
+- Dashboard.
+- Position management.
+- Staking forms.
+- Transaction workflows.
+- Wallet event handling.
+
+The staking application does not maintain a separate source of truth for central network or contract configuration.
 
 Project Structure
 
 josjis-staking/
-├── CNAME
-├── README.md
-├── PROJECT-TREE.md
-├── index.html
-├── index.js
-│
+├── .github/
+│   └── workflows/
+│       └── update-tree.yml
 ├── assets/
 │   ├── css/
 │   │   └── staking.css
-│   │
 │   └── js/
+│       ├── staking/
+│       │   ├── app.js
+│       │   ├── contract-controller.js
+│       │   ├── dashboard-controller.js
+│       │   ├── dom.js
+│       │   ├── events.js
+│       │   ├── form-controller.js
+│       │   ├── positions-ui.js
+│       │   ├── state.js
+│       │   ├── transaction-controller.js
+│       │   ├── ui.js
+│       │   └── wallet-controller.js
 │       └── staking.js
-│
-└── modules/
-    ├── config.js
-    ├── contracts.js
-    ├── dashboard.js
-    ├── helpers.js
-    ├── positions.js
-    ├── staking-actions.js
-    └── wallet.js
+├── modules/
+│   ├── config.js
+│   ├── contracts.js
+│   ├── dashboard.js
+│   ├── helpers.js
+│   ├── positions.js
+│   ├── staking-actions.js
+│   └── wallet.js
+├── CNAME
+├── index.html
+├── index.js
+├── README.md
+└── tree.txt
 
-Architecture
+Application Entry Point
 
-The application separates its interface, application controller, staking modules, and shared Web3 infrastructure.
+The application is initialized through:
 
-Application Files
+<script type="module" src="./assets/js/staking.js"></script>
+
+The entry point imports the application bootstrap:
+
+import "./staking/app.js";
+
+The main application initialization is handled by:
+
+"assets/js/staking/app.js"
+
+Application Modules
+
+Application controllers
 
 File| Responsibility
-"index.html"| Main staking application interface
-"index.js"| Shared Web3 Core export entry point
-"assets/css/staking.css"| Staking page styles
-"assets/js/staking.js"| Main application controller
+"app.js"| Application initialization and lifecycle
+"dom.js"| DOM element references
+"state.js"| Application state and control variables
+"ui.js"| UI updates and button states
+"events.js"| Application event listeners
+"wallet-controller.js"| Wallet synchronization and lifecycle
+"contract-controller.js"| Staking contract initialization
+"dashboard-controller.js"| Dashboard data and refresh
+"positions-ui.js"| Staking position rendering
+"form-controller.js"| Staking form and reward estimation
+"transaction-controller.js"| Stake, withdraw, and claim workflows
 
-Staking Modules
+Application service modules
 
-Module| Responsibility
-"modules/config.js"| Loads and validates staking configuration and contract ABIs
-"modules/contracts.js"| Read-only staking and token contract operations
-"modules/dashboard.js"| Dashboard overview and position data coordination
-"modules/helpers.js"| Formatting, validation, and utility functions
-"modules/positions.js"| Position discovery, event scanning, caching, and processing
-"modules/staking-actions.js"| Staking transactions, approvals, withdrawals, and reward claims
-"modules/wallet.js"| Wallet session synchronization and signer access
+File| Responsibility
+"config.js"| Central configuration integration
+"wallet.js"| Wallet and provider integration
+"contracts.js"| Contract validation and read operations
+"dashboard.js"| Dashboard data retrieval
+"positions.js"| Staking position data
+"staking-actions.js"| Staking transaction operations
+"helpers.js"| Shared application utilities
 
-Shared Web3 Core
+Configuration
 
-JosJis Staking uses the shared Web3 infrastructure maintained in the main JosJis repository.
+The staking application consumes the central configuration provided by:
 
-The shared Core provides:
+"https://josjis.dev/config/config-loader.js"
 
-- RPC management.
-- Contract registry.
-- Wallet management.
-- Token management.
-- Blockchain data utilities.
-- Transaction management.
-- Centralized error management.
+Configuration includes network information, contract metadata, explorer details, staking settings, and application parameters.
 
-Main Core entry point:
+Do not duplicate central configuration values in this repository.
 
-https://josjis.dev/assets/js/core/index.js
+Avoid hardcoding:
 
-The root-level "index.js" in this repository is an export gateway for the shared Core modules. It does not contain a separate staking engine or initialize another wallet connection.
+- Contract addresses.
+- RPC endpoints.
+- Chain identifiers.
+- Explorer URLs.
+- Token metadata.
+- Network settings.
+- Staking parameters managed centrally.
 
-Application modules may import the required Core modules directly from the official main domain.
+Application-specific settings should remain in their appropriate application modules.
 
-Core implementations are maintained in the main JosJis repository, not duplicated here.
+Web3 Integration
 
-Centralized Configuration
+The application uses the shared JosJis Web3 infrastructure.
 
-Staking configuration is retrieved from the official JosJis configuration system.
+Shared functionality includes:
 
-Configuration loader:
+- RPC provider management.
+- Network validation.
+- Wallet state synchronization.
+- Contract registry access.
+- Signer management.
+- Transaction handling.
 
-https://josjis.dev/config/config-loader.js
+The staking application should consume these shared services rather than implementing duplicate infrastructure.
 
-Configuration file:
+Wallet
 
-https://josjis.dev/config/app-config.json
+Wallet functionality includes:
 
-The staking application obtains its network, token, contract, transaction, and scanning settings from the centralized configuration.
+- Connecting a wallet.
+- Synchronizing the active account.
+- Detecting account changes.
+- Detecting network changes.
+- Tracking provider changes.
+- Validating the active wallet before transactions.
 
-This architecture helps maintain consistency across the JosJis ecosystem and reduces duplicated configuration values.
+Wallet state must be synchronized before executing transaction workflows.
 
-Smart Contracts
+Staking Operations
 
-Item| Value
-Network| Polygon Mainnet
-Chain ID| "137"
-Chain ID (Hex)| "0x89"
-Native Currency| POL
-Token| JosJis (JJS)
-JJS Token Contract| "0x52C8Ff13ada1431376b3E77E8219b644805122dF"
-Staking Contract| "0x9b196084F6650bf5A1f38d2Abc0f93358Dc31382"
+The application supports the following operations:
 
-Staking Contract Explorer:
+Stake
 
-https://polygonscan.com/address/0x9b196084F6650bf5A1f38d2Abc0f93358Dc31382
+1. Validate wallet connection.
+2. Validate the active network.
+3. Validate the staking contract.
+4. Validate the selected duration.
+5. Validate the staking amount.
+6. Check token allowance.
+7. Request approval when necessary.
+8. Submit the staking transaction.
+9. Refresh dashboard data.
 
-JJS Token Explorer:
+Withdraw
 
-https://polygonscan.com/token/0x52C8Ff13ada1431376b3E77E8219b644805122dF
+1. Validate wallet and network.
+2. Validate the selected staking position.
+3. Submit the withdrawal transaction.
+4. Refresh position data.
 
-Technology Stack
+Claim Rewards
 
-- HTML5
-- CSS3
-- JavaScript ES Modules
-- Ethers.js
-- Reown AppKit
-- Solidity Smart Contracts
-- Polygon Network
-- GitHub Pages
+1. Validate wallet and network.
+2. Validate the selected staking position.
+3. Submit the reward claim transaction.
+4. Refresh dashboard data.
 
-Wallet and Transactions
+Transaction outcomes must be distinguished from subsequent dashboard refresh errors.
 
-The application uses the shared JosJis wallet infrastructure.
+User Interface
 
-Wallet connection and transaction operations are handled through the shared wallet integration and staking modules.
+The main interface is defined in "index.html".
 
-Users must:
+Styles are maintained in:
 
-1. Connect a compatible wallet.
-2. Select Polygon Mainnet.
-3. Approve JJS spending when required.
-4. Review each transaction.
-5. Confirm transactions in their wallet.
+"assets/css/staking.css"
 
-Never share private keys or recovery phrases with this application.
+Shared header, footer, and component functionality are loaded from the central JosJis website.
 
-Position History and Caching
+Development Guidelines
 
-The position module retrieves staking position information from blockchain events and contract data.
+Follow these rules when modifying the project:
 
-It uses configurable event scanning, incremental scanning, and browser-side caching to reduce repeated blockchain requests.
+1. Keep application-specific logic inside the appropriate modules.
+2. Keep "staking.js" as a lightweight entry point.
+3. Keep application initialization inside "staking/app.js".
+4. Keep wallet logic inside the wallet modules and controller.
+5. Keep transaction workflows inside the transaction modules and controller.
+6. Use the central JosJis configuration and Web3 infrastructure.
+7. Avoid duplicate contract addresses and network configuration.
+8. Avoid unnecessary global variables.
+9. Clean up event listeners and intervals when the application is destroyed.
+10. Validate wallet state before executing transactions.
+11. Keep JavaScript modules focused on a single responsibility.
+12. Use English for code comments, identifiers, and UI messages.
 
-Position data should always be verified against the deployed smart contract and the current blockchain state.
+Deployment
 
-Security
+The application is deployed through GitHub Pages using the configured custom domain.
 
-- Use the official JosJis application domain.
-- Verify the Polygon Mainnet network before signing transactions.
-- Review transaction details before confirmation.
-- Never disclose private keys or recovery phrases.
-- Do not submit confidential wallet credentials to this repository.
-- Verify contract addresses through the official configuration and blockchain explorer.
+Custom domain:
 
-Disclaimer
+"staking.josjis.dev"
 
-JosJis Staking is a decentralized application for interacting with the deployed staking smart contract.
+The "CNAME" file defines the custom domain.
 
-Blockchain transactions are irreversible and involve technical and financial risks. Staking terms, eligibility, lock periods, and rewards are governed by the deployed smart contract.
+The GitHub Actions workflow:
 
-This application does not guarantee profits, rewards, or financial returns. Users are responsible for reviewing the contract rules and understanding the risks before interacting with it.
+".github/workflows/update-tree.yml"
 
-Official Links
+generates the repository structure file:
 
-- Website: https://josjis.dev/
-- Staking: https://staking.josjis.dev/
-- X: https://x.com/JosJisToken
-- Telegram: https://t.me/josjis_token
-- TikTok: https://www.tiktok.com/@josjistoken
+"tree.txt"
 
----
+Project Tree
 
-JosJis — One token. One community. Many possibilities.
+The current repository structure is maintained in:
+
+"tree.txt"
+
+This file is generated automatically by the GitHub Actions workflow.
+
+Security Considerations
+
+- Never request or store wallet private keys.
+- Never expose secret credentials in client-side code.
+- Validate the wallet account and network before transactions.
+- Validate contract addresses through the central registry.
+- Handle rejected and failed transactions safely.
+- Do not assume a transaction succeeded until its result is confirmed.
+- Do not treat a dashboard refresh failure as proof that an already-confirmed transaction failed.
+
+License
+
+Copyright © JosJis.
+
+All rights reserved unless otherwise specified.
