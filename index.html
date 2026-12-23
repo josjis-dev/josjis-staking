@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -43,7 +44,6 @@
 
     <main class="staking-page">
 
-        <!-- Hero -->
         <section class="staking-hero">
 
             <div class="staking-label">
@@ -66,7 +66,6 @@
 
         </section>
 
-        <!-- Wallet -->
         <section
             class="staking-card"
             aria-labelledby="walletHeading"
@@ -153,7 +152,6 @@
 
         </section>
 
-        <!-- Network -->
         <section
             class="staking-network"
             aria-label="Blockchain network"
@@ -176,7 +174,6 @@
 
         </section>
 
-        <!-- Staking Overview -->
         <section
             class="staking-section"
             aria-labelledby="overviewHeading"
@@ -235,7 +232,6 @@
 
         </section>
 
-        <!-- Stake JJS -->
         <section
             class="staking-section"
             aria-labelledby="stakeHeading"
@@ -300,7 +296,6 @@
                     <select
                         id="stakeDuration"
                         class="staking-duration-select"
-                        data-default-duration="604800"
                         disabled
                     >
                         <option value="">
@@ -368,7 +363,6 @@
 
         </section>
 
-        <!-- Staking Positions -->
         <section
             class="staking-section"
             aria-labelledby="positionsHeading"
@@ -416,7 +410,6 @@
 
         </section>
 
-        <!-- Reward Information -->
         <section class="staking-card reward-info">
 
             <div class="staking-label">
@@ -438,7 +431,6 @@
 
         </section>
 
-        <!-- Security Information -->
         <section class="staking-note">
 
             <h3>About JosJis Staking</h3>
@@ -469,35 +461,28 @@
 
     <div data-josjis-footer></div>
 
-    <!-- Shared Components -->
     <script
         type="module"
         src="https://josjis.dev/assets/js/components.js"
     ></script>
 
-    <!-- Shared Header -->
     <script
         type="module"
         src="https://josjis.dev/assets/js/header.js"
     ></script>
 
-    <!-- Shared Footer -->
     <script
         type="module"
         src="https://josjis.dev/assets/js/footer.js"
     ></script>
 
-    <!-- Centralized Staking Durations -->
     <script type="module">
         import {
-            configReady
-        } from "https://josjis.dev/config/config-loader.js";
-
-        import {
+            DEFAULT_DURATION,
             DURATION_LABELS
         } from "./modules/config.js";
 
-        async function initializeDurationOptions() {
+        function initializeDurationOptions() {
             const durationSelect =
                 document.getElementById("stakeDuration");
 
@@ -506,11 +491,6 @@
             }
 
             try {
-                await configReady;
-
-                const defaultDuration =
-                    durationSelect.dataset.defaultDuration;
-
                 const durations = Object.entries(
                     DURATION_LABELS
                 ).sort(
@@ -524,6 +504,12 @@
                     );
                 }
 
+                if (!DURATION_LABELS[DEFAULT_DURATION]) {
+                    throw new Error(
+                        "Default staking duration is unavailable."
+                    );
+                }
+
                 const fragment =
                     document.createDocumentFragment();
 
@@ -533,15 +519,18 @@
 
                     option.value = duration;
                     option.textContent = label;
-
-                    if (duration === defaultDuration) {
-                        option.selected = true;
-                    }
+                    option.selected =
+                        duration === DEFAULT_DURATION;
 
                     fragment.appendChild(option);
                 }
 
                 durationSelect.replaceChildren(fragment);
+                durationSelect.disabled = false;
+
+                durationSelect.dispatchEvent(
+                    new Event("change", { bubbles: true })
+                );
 
             } catch (error) {
                 console.error(
@@ -559,13 +548,13 @@
                     "Unable to load durations";
 
                 durationSelect.appendChild(option);
+                durationSelect.disabled = true;
             }
         }
 
-        void initializeDurationOptions();
+        initializeDurationOptions();
     </script>
 
-    <!-- Staking Application -->
     <script
         type="module"
         src="./assets/js/staking.js"
