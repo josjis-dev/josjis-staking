@@ -16,13 +16,15 @@ import {
 
 import { elements } from "./dom.js";
 import { state, control } from "./state.js";
+
 import {
     setWalletUI,
     updateActionButtons
 } from "./ui.js";
 
-let walletSyncSequence = 0;
-let walletListenersCleanup = null;
+// ============================================================
+// WALLET STATE
+// ============================================================
 
 function setWalletState({
     connected = false,
@@ -31,13 +33,33 @@ function setWalletState({
     providerReady = false,
     chainId = null
 } = {}) {
-    state.connected = Boolean(connected);
-    state.walletAddress = address || null;
-    state.walletProvider = provider || null;
-    state.providerReady = Boolean(providerReady);
-    state.chainId = chainId === null
-        ? null
-        : Number(chainId);
+    const validAddress =
+        typeof address === "string" &&
+        /^0x[a-fA-F0-9]{40}$/.test(address);
+
+    const walletConnected =
+        Boolean(connected && validAddress);
+
+    state.connected = walletConnected;
+    state.walletAddress = walletConnected
+        ? address
+        : null;
+
+    state.walletProvider = walletConnected
+        ? provider || null
+        : null;
+
+    state.providerReady = Boolean(
+        walletConnected &&
+        providerReady &&
+        provider
+    );
+
+    state.chainId = walletConnected &&
+        chainId !== null &&
+        Number.isSafeInteger(Number(chainId))
+            ? Number(chainId)
+            : null;
 
     setWalletUI(
         state.connected,
@@ -47,63 +69,133 @@ function setWalletState({
     updateActionButtons();
 }
 
-function showWalletError(error) {
-    if (elements.stakingMessage) {
-        elements.stakingMessage.textContent =
-            getErrorMessage(error);
+// ============================================================
+// MESSAGE HANDLING
+// ============================================================
+
+function showWalletMessage(message, type = "error") {
+    if (!elements.stakingMessage) {
+        return;
+    }
+
+    elements.stakingMessage.textContent =
+        message || "";
+
+    if (message) {
+        elements.stakingMessage.dataset.type = type;
+        elements.stakingMessage.hidden = false;
+    } else {
+        delete elements.stakingMessage.dataset.type;
+        elements.stakingMessage.hidden = true;
     }
 }
+
+function showWalletError(error) {
+    showWalletMessage(getErrorMessage(error), "error");
+}
+
+function isCurrentSync(sequence) {
+    return sequence === control.walletSyncSequence;
+}
+
+// ============================================================
+// CONNECT WALLET
+// ============================================================
 
 export async function connectWallet() {
-    try {
-        if (
-            !modal ||
-            typeof modal.open !== "function"
-        ) {
-            throw new Error(
-                "Wallet connection service is unavailable."
-            );
-        }
-
-        await modal.open({
-            view: "Connect"
-        });
-
-        await syncWalletSession();
-
-    } catch (error) {
-        console.error(
-            "Wallet connection failed:",
-            error
-        );
-
-        showWalletError(error);
+    if (control.walletConnectTask) {
+        return control.walletConnectTask;
     }
+
+    control.walletConnectTask = (async () => {
+        try {
+            if (
+                !modal ||
+                typeof modal.open !== "function"
+            ) {
+                throw new Error(
+                    "Wallet connection service is unavailable."
+                );
+            }
+
+            showWalletMessage(
+                "Waiting for wallet connection...",
+                "info"
+            );
+
+            await modal.open({
+                view: "Connect"
+            });
+
+            await syncWalletSession();
+
+        } catch (error) {
+            console.error(
+                "Wallet connection failed:",
+                error
+            );
+
+            showWalletError(error);
+
+        } finally {
+            control.walletConnectTask = null;
+        }
+    })();
+
+    return control.walletConnectTask;
 }
 
+// ============================================================
+// SYNCHRONIZE WALLET SESSION
+// ============================================================
+
 export async function syncWalletSession(account = null) {
-    const sequence = ++walletSyncSequence;
+    const sequence =
+        ++control.walletSyncSequence;
+
+    control.walletSyncTask = sequence;
 
     try {
         const session = getWalletSession();
 
-        if (!session?.connected || !session.walletAddress) {
-            if (sequence === walletSyncSequence) {
+        if (
+            !session?.connected ||
+            !session.walletAddress
+        ) {
+            if (isCurrentSync(sequence)) {
                 setWalletState();
+                showWalletMessage("");
             }
 
             return false;
         }
 
         const address =
-            account ||
-            session.walletAddress;
+            account || session.walletAddress;
+
+        if (
+            typeof address !== "string" ||
+            !/^0x[a-fA-F0-9]{40}$/.test(address)
+        ) {
+            throw new Error(
+                "Invalid wallet address."
+            );
+        }
+
+        if (
+            address.toLowerCase() !==
+            session.walletAddress.toLowerCase()
+        ) {
+            throw new Error(
+                "Wallet account changed. Please reconnect your wallet."
+            );
+        }
 
         const provider =
             getWalletProvider() ||
             session.walletProvider;
 
-        if (sequence !== walletSyncSequence) {
+        if (!isCurrentSync(sequence)) {
             return false;
         }
 
@@ -116,44 +208,62 @@ export async function syncWalletSession(account = null) {
                 chainId: session.walletChainId
             });
 
+            showWalletMessage(
+                "Initializing wallet provider...",
+                "info"
+            );
+
             return false;
         }
 
-        const chainId = Number(
-            session.walletChainId
-        );
+        const sessionChainId =
+            Number(session.walletChainId);
 
         setWalletState({
             connected: true,
             address,
             provider,
             providerReady: true,
-            chainId
+            chainId: sessionChainId
         });
 
-        if (chainId !== Number(CONFIG.chainId)) {
-            if (elements.stakingMessage) {
-                elements.stakingMessage.textContent =
-                    "Please switch your wallet to Polygon Mainnet.";
-            }
+        if (
+            sessionChainId !== Number(CONFIG.chainId)
+        ) {
+            showWalletMessage(
+                "Please switch your wallet to Polygon Mainnet.",
+                "error"
+            );
 
             return false;
         }
 
         const browserProvider =
-            await createBrowserProvider();
+            await createBrowserProvider(provider);
 
-        if (sequence !== walletSyncSequence) {
+        if (!isCurrentSync(sequence)) {
             return false;
+        }
+
+        if (!browserProvider) {
+            throw new Error(
+                "Wallet browser provider is unavailable."
+            );
         }
 
         const network =
             await browserProvider.getNetwork();
 
+        if (!isCurrentSync(sequence)) {
+            return false;
+        }
+
         const actualChainId =
             Number(network.chainId);
 
-        if (actualChainId !== Number(CONFIG.chainId)) {
+        if (
+            actualChainId !== Number(CONFIG.chainId)
+        ) {
             setWalletState({
                 connected: true,
                 address,
@@ -162,17 +272,18 @@ export async function syncWalletSession(account = null) {
                 chainId: actualChainId
             });
 
-            if (elements.stakingMessage) {
-                elements.stakingMessage.textContent =
-                    "Please switch your wallet to Polygon Mainnet.";
-            }
+            showWalletMessage(
+                "Please switch your wallet to Polygon Mainnet.",
+                "error"
+            );
 
             return false;
         }
 
-        const signer = await getWalletSigner();
+        const signer =
+            await getWalletSigner(provider);
 
-        if (sequence !== walletSyncSequence) {
+        if (!isCurrentSync(sequence)) {
             return false;
         }
 
@@ -188,6 +299,10 @@ export async function syncWalletSession(account = null) {
         const signerAddress =
             await signer.getAddress();
 
+        if (!isCurrentSync(sequence)) {
+            return false;
+        }
+
         if (
             !signerAddress ||
             signerAddress.toLowerCase() !==
@@ -195,6 +310,22 @@ export async function syncWalletSession(account = null) {
         ) {
             throw new Error(
                 "Wallet account changed. Please reconnect your wallet."
+            );
+        }
+
+        const latestSession =
+            getWalletSession();
+
+        if (
+            !latestSession?.connected ||
+            !latestSession.walletAddress ||
+            latestSession.walletAddress.toLowerCase() !==
+                signerAddress.toLowerCase() ||
+            Number(latestSession.walletChainId) !==
+                Number(CONFIG.chainId)
+        ) {
+            throw new Error(
+                "Wallet session changed during synchronization."
             );
         }
 
@@ -206,18 +337,12 @@ export async function syncWalletSession(account = null) {
             chainId: actualChainId
         });
 
-        if (elements.stakingMessage) {
-            elements.stakingMessage.textContent = "";
-        }
-
-        if (typeof state.refreshData === "function") {
-            await state.refreshData();
-        }
+        showWalletMessage("", "");
 
         return true;
 
     } catch (error) {
-        if (sequence !== walletSyncSequence) {
+        if (!isCurrentSync(sequence)) {
             return false;
         }
 
@@ -228,18 +353,90 @@ export async function syncWalletSession(account = null) {
 
         const session = getWalletSession();
 
-        if (session?.connected && session.walletAddress) {
+        if (
+            session?.connected &&
+            session.walletAddress
+        ) {
+            const provider =
+                getWalletProvider();
+
             setWalletState({
                 connected: true,
-                address: account || session.walletAddress,
-                provider: getWalletProvider(),
-                providerReady: Boolean(
-                    getWalletProvider()
-                ),
+                address: session.walletAddress,
+                provider,
+                providerReady: Boolean(provider),
                 chainId: session.walletChainId
             });
+
         } else {
             setWalletState();
+        }
+
+        showWalletError(error);
+
+        return false;
+
+    } finally {
+        if (isCurrentSync(sequence)) {
+            control.walletSyncTask = null;
+        }
+    }
+}
+
+// ============================================================
+// DISCONNECT WALLET
+// ============================================================
+
+export async function disconnectWallet() {
+    ++control.walletSyncSequence;
+
+    control.walletSyncTask = null;
+
+    try {
+        if (
+            !modal ||
+            typeof modal.disconnect !== "function"
+        ) {
+            throw new Error(
+                "AppKit disconnect is unavailable. The wallet session was not disconnected."
+            );
+        }
+
+        await modal.disconnect();
+
+        clearWalletSession();
+
+        setWalletState();
+
+        showWalletMessage(
+            "Wallet disconnected.",
+            "success"
+        );
+
+        return true;
+
+    } catch (error) {
+        console.error(
+            "Wallet disconnection failed:",
+            error
+        );
+
+        const session = getWalletSession();
+
+        if (
+            session?.connected &&
+            session.walletAddress
+        ) {
+            const provider =
+                getWalletProvider();
+
+            setWalletState({
+                connected: true,
+                address: session.walletAddress,
+                provider,
+                providerReady: Boolean(provider),
+                chainId: session.walletChainId
+            });
         }
 
         showWalletError(error);
@@ -248,38 +445,32 @@ export async function syncWalletSession(account = null) {
     }
 }
 
-export function disconnectWallet() {
-    walletSyncSequence++;
-
-    try {
-        clearWalletSession();
-    } catch (error) {
-        console.error(
-            "Wallet session cleanup failed:",
-            error
-        );
-    }
-
-    setWalletState();
-
-    if (elements.stakingMessage) {
-        elements.stakingMessage.textContent = "";
-    }
-}
+// ============================================================
+// WALLET LISTENERS
+// ============================================================
 
 export function setupWalletController() {
-    if (typeof walletListenersCleanup === "function") {
-        walletListenersCleanup();
-        walletListenersCleanup = null;
+    if (
+        typeof control.walletListenersCleanup === "function"
+    ) {
+        control.walletListenersCleanup();
+        control.walletListenersCleanup = null;
     }
 
-    walletListenersCleanup = initializeWalletListeners({
+    const cleanup = initializeWalletListeners({
         onState: async (session) => {
             if (!session?.address) {
-                const currentSession = getWalletSession();
+                const currentSession =
+                    getWalletSession();
 
                 if (!currentSession?.connected) {
-                    disconnectWallet();
+                    ++control.walletSyncSequence;
+
+                    clearWalletSession();
+                    setWalletState();
+
+                    showWalletMessage("");
+
                     return;
                 }
             }
@@ -291,7 +482,13 @@ export function setupWalletController() {
 
         onAccount: async (account) => {
             if (!account?.address) {
-                disconnectWallet();
+                ++control.walletSyncSequence;
+
+                clearWalletSession();
+                setWalletState();
+
+                showWalletMessage("");
+
                 return;
             }
 
@@ -301,15 +498,17 @@ export function setupWalletController() {
         onNetwork: async (network) => {
             await syncWalletSession();
 
-            const chainId = Number(network?.chainId);
+            const chainId =
+                Number(network?.chainId);
 
             if (
                 chainId &&
-                chainId !== Number(CONFIG.chainId) &&
-                elements.stakingMessage
+                chainId !== Number(CONFIG.chainId)
             ) {
-                elements.stakingMessage.textContent =
-                    "Please switch your wallet to Polygon Mainnet.";
+                showWalletMessage(
+                    "Please switch your wallet to Polygon Mainnet.",
+                    "error"
+                );
             }
         },
 
@@ -321,11 +520,21 @@ export function setupWalletController() {
                 );
 
                 showWalletError(result.error);
+
                 return;
             }
 
             if (!result?.provider) {
-                disconnectWallet();
+                const session =
+                    getWalletSession();
+
+                if (!session?.connected) {
+                    ++control.walletSyncSequence;
+
+                    clearWalletSession();
+                    setWalletState();
+                }
+
                 return;
             }
 
@@ -333,18 +542,31 @@ export function setupWalletController() {
         }
     });
 
-    control.walletListenersCleanup =
-        walletListenersCleanup;
+    control.walletListenersCleanup = cleanup;
 
-    return walletListenersCleanup;
+    return cleanup;
 }
 
-export function destroyWalletController() {
-    walletSyncSequence++;
+// ============================================================
+// DESTROY WALLET CONTROLLER
+// ============================================================
 
-    if (typeof walletListenersCleanup === "function") {
-        walletListenersCleanup();
-        walletListenersCleanup = null;
+export function destroyWalletController() {
+    ++control.walletSyncSequence;
+
+    control.walletSyncTask = null;
+
+    if (
+        typeof control.walletListenersCleanup === "function"
+    ) {
+        try {
+            control.walletListenersCleanup();
+        } catch (error) {
+            console.error(
+                "Wallet listener cleanup failed:",
+                error
+            );
+        }
     }
 
     control.walletListenersCleanup = null;
