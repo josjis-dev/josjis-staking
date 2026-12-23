@@ -9,7 +9,8 @@ josjis-staking/
 │       ├── staking/
 │       │   ├── dom.js
 │       │   ├── state.js
-│       │   └── ui.js
+│       │   ├── ui.js
+│       │   └── wallet-controller.js
 │       └── staking.js
 ├── modules/
 │   ├── config.js
