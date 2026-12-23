@@ -1,14 +1,17 @@
-
-import { modal } from "https://josjis.dev/web3/web3-config.js";
+import {
+    modal
+} from "https://josjis.dev/assets/js/core/appkit-manager.js";
 
 import { CONFIG } from "../../../modules/config.js";
+
 import {
     parseJJS,
     getErrorMessage
 } from "../../../modules/helpers.js";
 
 import {
-    getWalletSigner
+    getWalletSigner,
+    getWalletProvider
 } from "../../../modules/wallet.js";
 
 import {
@@ -33,14 +36,20 @@ export function createTransactionController({
     isActiveWallet
 } = {}) {
     function validateActiveWallet(address) {
+        if (
+            typeof address !== "string" ||
+            !address.trim()
+        ) {
+            return false;
+        }
+
         if (typeof isActiveWallet === "function") {
-            return isActiveWallet(address);
+            return Boolean(isActiveWallet(address));
         }
 
         return Boolean(
             state.connected &&
             state.walletAddress &&
-            address &&
             state.walletAddress.toLowerCase() ===
                 address.toLowerCase()
         );
@@ -49,7 +58,10 @@ export function createTransactionController({
     async function requireTransactionReady({
         requireActiveStaking = false
     } = {}) {
-        if (!state.connected || !state.walletAddress) {
+        if (
+            !state.connected ||
+            !state.walletAddress
+        ) {
             throw new Error(
                 "Connect your wallet first."
             );
@@ -60,11 +72,14 @@ export function createTransactionController({
             !state.walletProvider
         ) {
             throw new Error(
-                "Transaction signer is unavailable. Reconnect your wallet."
+                "Transaction provider is unavailable. Reconnect your wallet."
             );
         }
 
-        if (state.chainId !== CONFIG.chainId) {
+        if (
+            Number(state.chainId) !==
+            Number(CONFIG.chainId)
+        ) {
             throw new Error(
                 "Please switch your wallet to Polygon Mainnet."
             );
@@ -85,21 +100,46 @@ export function createTransactionController({
             );
         }
 
-        const expectedAddress = state.walletAddress;
+        const expectedAddress =
+            state.walletAddress;
 
-        const signer = await getWalletSigner();
+        const provider =
+            getWalletProvider();
 
-        if (!signer || typeof signer.getAddress !== "function") {
+        if (!provider) {
+            throw new Error(
+                "Wallet provider is unavailable."
+            );
+        }
+
+        const signer =
+            await getWalletSigner();
+
+        if (
+            !signer ||
+            typeof signer.getAddress !== "function"
+        ) {
             throw new Error(
                 "Wallet signer is unavailable."
             );
         }
 
-        const signerAddress = await signer.getAddress();
+        const signerAddress =
+            await signer.getAddress();
+
+        if (
+            !signerAddress ||
+            signerAddress.toLowerCase() !==
+                expectedAddress.toLowerCase()
+        ) {
+            throw new Error(
+                "Wallet signer does not match the connected account."
+            );
+        }
 
         if (!validateActiveWallet(signerAddress)) {
             throw new Error(
-                "Wallet signer does not match the connected account."
+                "Connected wallet has changed."
             );
         }
 
@@ -113,17 +153,28 @@ export function createTransactionController({
             );
         }
 
-        const latestAddress = modal.getAddress();
-        const latestChainId = Number(modal.getChainId());
+        const latestAddress =
+            modal.getAddress();
+
+        const latestChainId =
+            Number(modal.getChainId());
 
         if (
             !latestAddress ||
             latestAddress.toLowerCase() !==
-                expectedAddress.toLowerCase() ||
-            latestChainId !== CONFIG.chainId
+                expectedAddress.toLowerCase()
         ) {
             throw new Error(
-                "Wallet session changed. Please reconnect your wallet."
+                "Wallet account changed. Please reconnect your wallet."
+            );
+        }
+
+        if (
+            latestChainId !==
+            Number(CONFIG.chainId)
+        ) {
+            throw new Error(
+                "Please switch your wallet to Polygon Mainnet."
             );
         }
 
@@ -135,7 +186,8 @@ export function createTransactionController({
 
         return {
             address: expectedAddress,
-            signer
+            signer,
+            provider
         };
     }
 
@@ -175,7 +227,8 @@ export function createTransactionController({
                 );
             }
 
-            const parsedAmount = parseJJS(amount);
+            const parsedAmount =
+                parseJJS(amount);
 
             if (parsedAmount <= 0n) {
                 throw new Error(
@@ -194,7 +247,8 @@ export function createTransactionController({
                 "Checking JJS allowance..."
             );
 
-            const approval = await approveJJS(amount);
+            const approval =
+                await approveJJS(amount);
 
             if (!approval?.approved) {
                 throw new Error(
@@ -219,15 +273,16 @@ export function createTransactionController({
                 "Please confirm the staking transaction in your wallet."
             );
 
-            const result = await stakeJJS(
-                amount,
-                duration
-            );
+            const result =
+                await stakeJJS(
+                    amount,
+                    duration
+                );
 
             setMessage(
                 elements.stakeMessage,
-                result.positionId !== null &&
-                result.positionId !== undefined
+                result?.positionId !== null &&
+                result?.positionId !== undefined
                     ? `Staking successful. Position #${result.positionId.toString()}`
                     : "Staking successful.",
                 "success"
@@ -237,7 +292,9 @@ export function createTransactionController({
                 elements.stakeAmount.value = "";
             }
 
-            if (typeof updateStakeEstimate === "function") {
+            if (
+                typeof updateStakeEstimate === "function"
+            ) {
                 updateStakeEstimate();
             }
 
@@ -278,7 +335,9 @@ export function createTransactionController({
             return;
         }
 
-        if (!["withdraw", "claim"].includes(action)) {
+        if (
+            !["withdraw", "claim"].includes(action)
+        ) {
             setMessage(
                 elements.stakingMessage,
                 "Unknown position action.",
