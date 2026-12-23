@@ -1,110 +1,108 @@
-name: Update Project Tree
+
+name: Generate Project Tree
 
 on:
-push:
-branches:
-- main
-paths-ignore:
-- tree.txt
-workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - tree.txt
+  workflow_dispatch:
 
 permissions:
-contents: write
+  contents: write
 
 jobs:
-update-tree:
-runs-on: ubuntu-latest
+  generate-tree:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
-    with:
-      ref: main
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Generate tree.txt
-    shell: bash
-    run: |
-      python3 - <<'PY'
-      import os
+      - name: Generate tree.txt
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
 
-      ROOT = "."
-      OUTPUT_FILE = "tree.txt"
+          ROOT = "."
+          OUTPUT = "tree.txt"
 
-      EXCLUDED_DIRS = {
-          ".git",
-          "node_modules",
-      }
+          EXCLUDED_DIRS = {
+              ".git",
+              "node_modules",
+          }
 
-      def generate_tree(directory, prefix=""):
-          entries = []
+          def build_tree(directory, prefix=""):
+              entries = []
 
-          with os.scandir(directory) as scanner:
-              for entry in scanner:
-                  if entry.is_dir(follow_symlinks=False):
-                      if entry.name not in EXCLUDED_DIRS:
+              with os.scandir(directory) as scanner:
+                  for entry in scanner:
+                      if entry.name == OUTPUT:
+                          continue
+
+                      if entry.is_dir(follow_symlinks=False):
+                          if entry.name in EXCLUDED_DIRS:
+                              continue
                           entries.append((entry.name, True))
-                  elif entry.is_file(follow_symlinks=False):
-                      entries.append((entry.name, False))
+                      elif entry.is_file(follow_symlinks=False):
+                          entries.append((entry.name, False))
 
-          entries.sort(
-              key=lambda item: (not item[1], item[0].lower())
-          )
-
-          lines = []
-
-          for index, (name, is_dir) in enumerate(entries):
-              is_last = index == len(entries) - 1
-              connector = "└── " if is_last else "├── "
-
-              lines.append(
-                  prefix + connector + name + ("/" if is_dir else "")
+              entries.sort(
+                  key=lambda item: (not item[1], item[0].lower())
               )
 
-              if is_dir:
-                  next_prefix = prefix + (
-                      "    " if is_last else "│   "
+              result = []
+
+              for index, (name, is_dir) in enumerate(entries):
+                  last = index == len(entries) - 1
+                  connector = "└── " if last else "├── "
+
+                  result.append(
+                      prefix + connector + name +
+                      ("/" if is_dir else "")
                   )
 
-                  lines.extend(
-                      generate_tree(
-                          os.path.join(directory, name),
-                          next_prefix
+                  if is_dir:
+                      child_prefix = prefix + (
+                          "    " if last else "│   "
                       )
-                  )
 
-          return lines
+                      result.extend(
+                          build_tree(
+                              os.path.join(directory, name),
+                              child_prefix
+                          )
+                      )
 
-      project_name = os.path.basename(
-          os.path.abspath(ROOT)
-      )
+              return result
 
-      output = [
-          project_name + "/",
-          *generate_tree(ROOT)
-      ]
+          project = os.path.basename(
+              os.path.abspath(ROOT)
+          )
 
-      with open(
-          OUTPUT_FILE,
-          "w",
-          encoding="utf-8"
-      ) as file:
-          file.write("\n".join(output) + "\n")
+          lines = [project + "/"]
+          lines.extend(build_tree(ROOT))
 
-      print(f"Generated {OUTPUT_FILE}")
-      PY
+          with open(OUTPUT, "w", encoding="utf-8") as file:
+              file.write("\n".join(lines) + "\n")
 
-  - name: Commit updated tree
-    shell: bash
-    run: |
-      git config user.name "github-actions[bot]"
-      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          print("Successfully generated tree.txt")
+          PY
 
-      git add tree.txt
+      - name: Commit tree.txt
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      if git diff --cached --quiet; then
-        echo "No tree changes detected."
-        exit 0
-      fi
+          git add tree.txt
 
-      git commit -m "Update project tree"
-      git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "No changes to tree.txt"
+            exit 0
+          fi
+
+          git commit -m "Update project tree"
+          git push origin HEAD:main
