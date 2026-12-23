@@ -1,29 +1,15 @@
 
-/**
- * Project: josjis
- * Module: Staking Configuration
- * File: modules/config.js
- *
- * Centralized staking configuration and contract interfaces.
- */
-
 import {
     configReady,
     getConfig
 } from "https://josjis.dev/config/config-loader.js";
-
-// ============================================================
-// CENTRAL CONFIGURATION
-// ============================================================
 
 await configReady;
 
 const APP_CONFIG = getConfig();
 
 if (!APP_CONFIG || typeof APP_CONFIG !== "object") {
-    throw new Error(
-        "JosJis central configuration is unavailable."
-    );
+    throw new Error("JosJis central configuration is unavailable.");
 }
 
 const STAKING_CONFIG = APP_CONFIG.staking;
@@ -37,14 +23,8 @@ if (
     !TOKEN_CONFIG ||
     !CONTRACT_CONFIG
 ) {
-    throw new Error(
-        "Required staking configuration is missing."
-    );
+    throw new Error("Required staking configuration is missing.");
 }
-
-// ============================================================
-// CONFIGURATION VALIDATION
-// ============================================================
 
 function isValidAddress(value) {
     return (
@@ -56,10 +36,19 @@ function isValidAddress(value) {
 function requirePositiveInteger(value, name) {
     const number = Number(value);
 
-    if (
-        !Number.isSafeInteger(number) ||
-        number <= 0
-    ) {
+    if (!Number.isSafeInteger(number) || number <= 0) {
+        throw new Error(
+            `Invalid staking configuration: ${name}.`
+        );
+    }
+
+    return number;
+}
+
+function requireNonNegativeInteger(value, name) {
+    const number = Number(value);
+
+    if (!Number.isSafeInteger(number) || number < 0) {
         throw new Error(
             `Invalid staking configuration: ${name}.`
         );
@@ -73,10 +62,14 @@ const chainId = requirePositiveInteger(
     "network.chainId"
 );
 
-const decimals = requirePositiveInteger(
-    TOKEN_CONFIG.decimals + 1,
+const decimals = requireNonNegativeInteger(
+    TOKEN_CONFIG.decimals,
     "tokens.JJS.decimals"
-) - 1;
+);
+
+if (decimals > 255) {
+    throw new Error("Invalid JJS token decimals.");
+}
 
 const deploymentBlock = requirePositiveInteger(
     STAKING_CONFIG.deploymentBlock,
@@ -124,31 +117,18 @@ const transactionTimeout = requirePositiveInteger(
 );
 
 if (
-    !Number.isInteger(decimals) ||
-    decimals < 0 ||
-    decimals > 255
-) {
-    throw new Error(
-        "Invalid JJS token decimals."
-    );
-}
-
-if (
     typeof NETWORK_CONFIG.chainHex !== "string" ||
+    !/^0x[0-9a-fA-F]+$/.test(NETWORK_CONFIG.chainHex) ||
     Number.parseInt(NETWORK_CONFIG.chainHex, 16) !== chainId
 ) {
-    throw new Error(
-        "Network chain ID configuration mismatch."
-    );
+    throw new Error("Network chain ID configuration mismatch.");
 }
 
 if (
     TOKEN_CONFIG.symbol !== "JJS" ||
     TOKEN_CONFIG.standard !== "ERC20"
 ) {
-    throw new Error(
-        "Invalid JJS token configuration."
-    );
+    throw new Error("Invalid JJS token configuration.");
 }
 
 if (
@@ -156,18 +136,14 @@ if (
     !isValidAddress(CONTRACT_CONFIG.JJS_TOKEN) ||
     !isValidAddress(CONTRACT_CONFIG.JJS_STAKING)
 ) {
-    throw new Error(
-        "Invalid staking contract address configuration."
-    );
+    throw new Error("Invalid staking contract address configuration.");
 }
 
 if (
     TOKEN_CONFIG.address.toLowerCase() !==
     CONTRACT_CONFIG.JJS_TOKEN.toLowerCase()
 ) {
-    throw new Error(
-        "JJS token address configuration mismatch."
-    );
+    throw new Error("JJS token address configuration mismatch.");
 }
 
 if (
@@ -178,14 +154,47 @@ if (
         CONTRACT_CONFIG.JJS_STAKING.toLowerCase()
     )
 ) {
-    throw new Error(
-        "Staking contract address configuration mismatch."
-    );
+    throw new Error("Staking contract address configuration mismatch.");
 }
 
-// ============================================================
-// PUBLIC STAKING CONFIGURATION
-// ============================================================
+if (chainId !== 137) {
+    throw new Error("Staking application requires Polygon Mainnet.");
+}
+
+const DURATION_ENTRIES = Object.freeze([
+    [60, "1 Minute"],
+    [300, "5 Minutes"],
+    [86400, "1 Day"],
+    [604800, "7 Days"],
+    [2592000, "30 Days"],
+    [7776000, "90 Days"],
+    [15552000, "180 Days"],
+    [31536000, "365 Days"]
+]);
+
+export const DEFAULT_DURATION = "604800";
+
+export const DURATION_LABELS = Object.freeze(
+    Object.fromEntries(
+        DURATION_ENTRIES.map(([duration, label]) => [
+            String(duration),
+            label
+        ])
+    )
+);
+
+if (!DURATION_LABELS[DEFAULT_DURATION]) {
+    throw new Error("Default staking duration is not configured.");
+}
+
+export const DURATION_OPTIONS = Object.freeze(
+    DURATION_ENTRIES.map(([duration, label]) =>
+        Object.freeze({
+            value: String(duration),
+            label
+        })
+    )
+);
 
 export const CONFIG = Object.freeze({
     networkName: NETWORK_CONFIG.name,
@@ -215,23 +224,17 @@ export const CONFIG = Object.freeze({
 
     decimals,
 
+    defaultDuration: DEFAULT_DURATION,
+
     tokenAddress: CONTRACT_CONFIG.JJS_TOKEN,
     stakingAddress: CONTRACT_CONFIG.JJS_STAKING
 });
-
-// ============================================================
-// TOKEN ABI
-// ============================================================
 
 export const TOKEN_ABI = Object.freeze([
     "function balanceOf(address) view returns (uint256)",
     "function allowance(address,address) view returns (uint256)",
     "function approve(address,uint256) returns (bool)"
 ]);
-
-// ============================================================
-// STAKING ABI
-// ============================================================
 
 export const STAKING_ABI = Object.freeze([
     "function BPS() view returns (uint256)",
@@ -281,33 +284,5 @@ export const STAKING_ABI = Object.freeze([
     "error ReentrancyGuardReentrantCall()",
     "error SafeERC20FailedOperation(address token)"
 ]);
-
-// ============================================================
-// STAKING DURATION LABELS
-// ============================================================
-
-const DURATION_ENTRIES = [
-    [60, "1 Minute"],
-    [300, "5 Minutes"],
-    [86400, "1 Day"],
-    [604800, "7 Days"],
-    [2592000, "30 Days"],
-    [7776000, "90 Days"],
-    [15552000, "180 Days"],
-    [31536000, "365 Days"]
-];
-
-export const DURATION_LABELS = Object.freeze(
-    Object.fromEntries(
-        DURATION_ENTRIES.map(([duration, label]) => [
-            String(duration),
-            label
-        ])
-    )
-);
-
-// ============================================================
-// TOKEN UNIT
-// ============================================================
 
 export const UNIT = 10n ** BigInt(CONFIG.decimals);
