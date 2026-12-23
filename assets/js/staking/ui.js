@@ -1,4 +1,3 @@
-
 import { CONFIG } from "../../../modules/config.js";
 
 import {
@@ -205,8 +204,20 @@ export function setWalletUI(connected, address = null) {
     if (elements.connectBtn) {
         elements.connectBtn.textContent =
             walletConnected
-                ? "Connected"
+                ? "Wallet Connected"
                 : "Connect Wallet";
+
+        elements.connectBtn.disabled =
+            walletConnected;
+    }
+
+    if (elements.disconnectBtn) {
+        elements.disconnectBtn.hidden =
+            !walletConnected;
+
+        elements.disconnectBtn.disabled =
+            !walletConnected ||
+            state.busy;
     }
 
     if (elements.copyBtn) {
