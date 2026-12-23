@@ -26,13 +26,11 @@
         href="https://josjis.dev/assets/images/josjis-logo-circle.png"
     >
 
-    <!-- Centralized Styles -->
     <link
         rel="stylesheet"
         href="https://josjis.dev/assets/css/shared-layout.css"
     >
 
-    <!-- Staking Styles -->
     <link
         rel="stylesheet"
         href="./assets/css/staking.css"
@@ -41,7 +39,6 @@
 
 <body>
 
-    <!-- Shared Header -->
     <div data-josjis-header></div>
 
     <main class="staking-page">
@@ -112,6 +109,15 @@
                     type="button"
                 >
                     Connect Wallet
+                </button>
+
+                <button
+                    id="disconnectBtn"
+                    class="staking-button secondary"
+                    type="button"
+                    hidden
+                >
+                    Disconnect Wallet
                 </button>
 
                 <button
@@ -251,7 +257,6 @@
 
             <div class="staking-card">
 
-                <!-- Amount -->
                 <div class="staking-form-group">
 
                     <label for="stakeAmount">
@@ -286,7 +291,6 @@
 
                 </div>
 
-                <!-- Duration -->
                 <div class="staking-form-group">
 
                     <label for="stakeDuration">
@@ -306,7 +310,6 @@
 
                 </div>
 
-                <!-- Reward Information -->
                 <div class="staking-lock-info">
 
                     <div>
@@ -321,7 +324,6 @@
 
                 </div>
 
-                <!-- Important Information -->
                 <div class="staking-notice">
 
                     <strong>
@@ -345,7 +347,6 @@
 
                 </div>
 
-                <!-- Stake Action -->
                 <button
                     type="button"
                     id="stakeBtn"
@@ -460,14 +461,12 @@
 
         </section>
 
-        <!-- Page Footer Text -->
         <div class="staking-footer">
             JosJis Web3 Ecosystem · Powered by Polygon
         </div>
 
     </main>
 
-    <!-- Shared Footer -->
     <div data-josjis-footer></div>
 
     <!-- Shared Components -->
