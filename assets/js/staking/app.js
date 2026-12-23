@@ -1,4 +1,3 @@
-
 import { CONFIG } from "../../../modules/config.js";
 
 import {
@@ -15,7 +14,10 @@ import {
 } from "./ui.js";
 
 import {
-    createWalletController
+    connectWallet,
+    syncWalletSession,
+    disconnectWallet,
+    setupWalletController
 } from "./wallet-controller.js";
 
 import {
@@ -41,6 +43,10 @@ import {
 import {
     createEvents
 } from "./events.js";
+
+// ============================================================
+// CONTROLLER INITIALIZATION
+// ============================================================
 
 const positionsUI = createPositionsUI();
 
@@ -77,21 +83,29 @@ const transactionController =
             dashboardController.isActiveWallet
     });
 
-const walletController =
-    createWalletController({
-        startDashboardRefresh:
-            dashboardController.startDashboardRefresh,
+// ============================================================
+// WALLET CONTROLLER ADAPTER
+// ============================================================
 
-        clearDashboard: () => {
-            dashboardController.clearDashboardUI();
-        },
+const walletController = {
+    connectWallet,
 
-        renderPositions:
-            positionsUI.renderPositions,
+    disconnectWallet,
 
-        updateStakeEstimate:
-            formController.updateStakeEstimate
-    });
+    syncAppKitWallet: syncWalletSession,
+
+    setupWalletListeners() {
+        const cleanup = setupWalletController();
+
+        if (typeof cleanup === "function") {
+            control.walletListenersCleanup = cleanup;
+        }
+    }
+};
+
+// ============================================================
+// COPY WALLET ADDRESS
+// ============================================================
 
 async function handleCopyAddress() {
     if (!state.walletAddress) {
@@ -133,6 +147,10 @@ async function handleCopyAddress() {
     }
 }
 
+// ============================================================
+// EVENT HANDLERS
+// ============================================================
+
 const events = createEvents({
     walletController,
     dashboardController,
@@ -140,6 +158,10 @@ const events = createEvents({
     transactionController,
     handleCopyAddress
 });
+
+// ============================================================
+// REFRESH TIMER
+// ============================================================
 
 function startRefreshTimer() {
     if (control.refreshInterval) {
@@ -171,6 +193,10 @@ function startRefreshTimer() {
     }, interval);
 }
 
+// ============================================================
+// COUNTDOWN TIMER
+// ============================================================
+
 function startCountdownTimer() {
     if (control.countdownInterval) {
         return;
@@ -183,6 +209,10 @@ function startCountdownTimer() {
         1000
     );
 }
+
+// ============================================================
+// APPLICATION CLEANUP
+// ============================================================
 
 function stopTimers() {
     if (control.refreshInterval) {
@@ -198,20 +228,22 @@ function stopTimers() {
 
 function cleanupWalletListeners() {
     if (
-        typeof control.walletListenersCleanup === "function"
+        typeof control.walletListenersCleanup !== "function"
     ) {
-        try {
-            control.walletListenersCleanup();
+        return;
+    }
 
-        } catch (error) {
-            console.error(
-                "Wallet listener cleanup failed:",
-                error
-            );
+    try {
+        control.walletListenersCleanup();
 
-        } finally {
-            control.walletListenersCleanup = null;
-        }
+    } catch (error) {
+        console.error(
+            "Wallet listener cleanup failed:",
+            error
+        );
+
+    } finally {
+        control.walletListenersCleanup = null;
     }
 }
 
@@ -222,6 +254,10 @@ function cleanupApplication() {
 
     cleanupWalletListeners();
 }
+
+// ============================================================
+// APPLICATION INITIALIZATION
+// ============================================================
 
 async function initialize() {
     if (control.initializationTask) {
@@ -276,6 +312,10 @@ async function initialize() {
     return control.initializationTask;
 }
 
+// ============================================================
+// APPLICATION DESTRUCTION
+// ============================================================
+
 function destroy() {
     cleanupApplication();
 
@@ -285,6 +325,10 @@ function destroy() {
         "josjis staking application stopped."
     );
 }
+
+// ============================================================
+// PUBLIC API
+// ============================================================
 
 export {
     initialize,
@@ -296,6 +340,10 @@ export {
     formController,
     transactionController
 };
+
+// ============================================================
+// AUTOMATIC INITIALIZATION
+// ============================================================
 
 if (document.readyState === "loading") {
     document.addEventListener(
