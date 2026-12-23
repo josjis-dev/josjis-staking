@@ -4,6 +4,8 @@ on:
 push:
 branches:
 - main
+paths-ignore:
+- tree.txt
 workflow_dispatch:
 
 permissions:
@@ -16,8 +18,11 @@ runs-on: ubuntu-latest
 steps:
   - name: Checkout repository
     uses: actions/checkout@v4
+    with:
+      ref: main
 
   - name: Generate tree.txt
+    shell: bash
     run: |
       python3 - <<'PY'
       import os
@@ -36,13 +41,14 @@ steps:
           with os.scandir(directory) as scanner:
               for entry in scanner:
                   if entry.is_dir(follow_symlinks=False):
-                      if entry.name in EXCLUDED_DIRS:
-                          continue
-                      entries.append((entry.name, True))
+                      if entry.name not in EXCLUDED_DIRS:
+                          entries.append((entry.name, True))
                   elif entry.is_file(follow_symlinks=False):
                       entries.append((entry.name, False))
 
-          entries.sort(key=lambda item: (not item[1], item[0].lower()))
+          entries.sort(
+              key=lambda item: (not item[1], item[0].lower())
+          )
 
           lines = []
 
@@ -50,10 +56,15 @@ steps:
               is_last = index == len(entries) - 1
               connector = "└── " if is_last else "├── "
 
-              lines.append(prefix + connector + name + ("/" if is_dir else ""))
+              lines.append(
+                  prefix + connector + name + ("/" if is_dir else "")
+              )
 
               if is_dir:
-                  next_prefix = prefix + ("    " if is_last else "│   ")
+                  next_prefix = prefix + (
+                      "    " if is_last else "│   "
+                  )
+
                   lines.extend(
                       generate_tree(
                           os.path.join(directory, name),
@@ -63,20 +74,27 @@ steps:
 
           return lines
 
-      project_name = os.path.basename(os.path.abspath(ROOT))
+      project_name = os.path.basename(
+          os.path.abspath(ROOT)
+      )
 
       output = [
           project_name + "/",
           *generate_tree(ROOT)
       ]
 
-      with open(OUTPUT_FILE, "w", encoding="utf-8") as file:
+      with open(
+          OUTPUT_FILE,
+          "w",
+          encoding="utf-8"
+      ) as file:
           file.write("\n".join(output) + "\n")
 
       print(f"Generated {OUTPUT_FILE}")
       PY
 
   - name: Commit updated tree
+    shell: bash
     run: |
       git config user.name "github-actions[bot]"
       git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -85,7 +103,8 @@ steps:
 
       if git diff --cached --quiet; then
         echo "No tree changes detected."
-      else
-        git commit -m "Update project tree"
-        git push
+        exit 0
       fi
+
+      git commit -m "Update project tree"
+      git push origin HEAD:main
