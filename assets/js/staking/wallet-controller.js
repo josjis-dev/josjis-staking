@@ -2,7 +2,10 @@
 import { modal } from "https://josjis.dev/web3/web3-config.js";
 
 import { CONFIG } from "../../../modules/config.js";
-import { getErrorMessage } from "../../../modules/helpers.js";
+
+import {
+    getErrorMessage
+} from "../../../modules/helpers.js";
 
 import {
     initializeWalletListeners,
@@ -20,6 +23,8 @@ import {
     updateActionButtons
 } from "./ui.js";
 
+const EXPECTED_CHAIN_ID = Number(CONFIG.chainId);
+
 export function createWalletController({
     startDashboardRefresh,
     clearDashboard,
@@ -30,12 +35,48 @@ export function createWalletController({
         return typeof callback === "function";
     }
 
+    function isValidAddress(address) {
+        return (
+            typeof address === "string" &&
+            /^0x[a-fA-F0-9]{40}$/.test(address)
+        );
+    }
+
+    function isCurrentWalletSession(
+        sequence,
+        address,
+        chainId
+    ) {
+        if (sequence !== control.walletSyncSequence) {
+            return false;
+        }
+
+        const latestAddress = modal?.getAddress?.();
+        const latestChainId = Number(
+            modal?.getChainId?.()
+        );
+
+        return Boolean(
+            isValidAddress(latestAddress) &&
+            latestAddress.toLowerCase() ===
+                address.toLowerCase() &&
+            latestChainId === chainId
+        );
+    }
+
+    function refreshDashboard() {
+        if (isAvailable(startDashboardRefresh)) {
+            startDashboardRefresh();
+        }
+    }
+
     function clearWalletUI() {
         control.walletSyncSequence++;
         control.dashboardRefreshSequence++;
         control.durationRequestSequence++;
 
         control.dashboardRefreshPending = false;
+        control.walletSyncPending = false;
 
         state.walletAddress = null;
         state.walletProvider = null;
@@ -73,7 +114,10 @@ export function createWalletController({
             "Connect your wallet to continue."
         );
 
-        setMessage(elements.stakeMessage, "");
+        setMessage(
+            elements.stakeMessage,
+            ""
+        );
 
         if (elements.selectedRewardRate) {
             elements.selectedRewardRate.textContent = "0%";
@@ -84,22 +128,6 @@ export function createWalletController({
         }
 
         updateActionButtons();
-    }
-
-    function isCurrentWalletSession(sequence, address, chainId) {
-        if (sequence !== control.walletSyncSequence) {
-            return false;
-        }
-
-        const latestAddress = modal?.getAddress?.();
-        const latestChainId = Number(modal?.getChainId?.());
-
-        return Boolean(
-            latestAddress &&
-            typeof latestAddress === "string" &&
-            latestAddress.toLowerCase() === address.toLowerCase() &&
-            latestChainId === chainId
-        );
     }
 
     async function performWalletSync() {
@@ -117,26 +145,20 @@ export function createWalletController({
             }
 
             const address = modal.getAddress();
-            const chainId = modal.getChainId();
+            const chainId = Number(modal.getChainId());
 
             if (!address) {
                 clearWalletUI();
                 return;
             }
 
-            if (
-                typeof address !== "string" ||
-                !/^0x[a-fA-F0-9]{40}$/.test(address)
-            ) {
+            if (!isValidAddress(address)) {
                 throw new Error(
                     "AppKit returned an invalid wallet address."
                 );
             }
 
-            const normalizedAddress = address;
-            const normalizedChainId = Number(chainId);
-
-            if (!Number.isSafeInteger(normalizedChainId)) {
+            if (!Number.isSafeInteger(chainId)) {
                 throw new Error(
                     "Unable to determine the wallet network."
                 );
@@ -147,21 +169,29 @@ export function createWalletController({
             const accountChanged = Boolean(
                 previousAddress &&
                 previousAddress.toLowerCase() !==
-                    normalizedAddress.toLowerCase()
+                    address.toLowerCase()
             );
 
             const networkChanged =
                 state.chainId !== null &&
-                state.chainId !== normalizedChainId;
+                state.chainId !== chainId;
 
             if (accountChanged || networkChanged) {
                 control.dashboardRefreshSequence++;
                 control.durationRequestSequence++;
 
+                control.dashboardRefreshPending = false;
+
+                state.walletProvider = null;
+                state.providerReady = false;
+
                 state.positions = [];
                 state.positionsLoading = false;
                 state.refreshing = false;
+
                 state.durationRewardBps = 0n;
+
+                clearWalletSession();
 
                 if (isAvailable(renderPositions)) {
                     renderPositions([]);
@@ -169,12 +199,12 @@ export function createWalletController({
             }
 
             state.connected = true;
-            state.walletAddress = normalizedAddress;
-            state.chainId = normalizedChainId;
+            state.walletAddress = address;
+            state.chainId = chainId;
 
-            setWalletUI(true, normalizedAddress);
+            setWalletUI(true, address);
 
-            if (normalizedChainId !== CONFIG.chainId) {
+            if (chainId !== EXPECTED_CHAIN_ID) {
                 state.walletProvider = null;
                 state.providerReady = false;
 
@@ -188,9 +218,7 @@ export function createWalletController({
 
                 updateActionButtons();
 
-                if (isAvailable(startDashboardRefresh)) {
-                    startDashboardRefresh();
-                }
+                refreshDashboard();
 
                 return;
             }
@@ -201,10 +229,7 @@ export function createWalletController({
                 state.providerReady &&
                 state.walletProvider
             ) {
-                if (isAvailable(startDashboardRefresh)) {
-                    startDashboardRefresh();
-                }
-
+                refreshDashboard();
                 return;
             }
 
@@ -219,13 +244,20 @@ export function createWalletController({
             );
 
             const signer = await getWalletSigner();
+
+            if (!signer || typeof signer.getAddress !== "function") {
+                throw new Error(
+                    "Wallet signer is unavailable."
+                );
+            }
+
             const signerAddress = await signer.getAddress();
 
             if (
                 !isCurrentWalletSession(
                     sequence,
-                    normalizedAddress,
-                    normalizedChainId
+                    address,
+                    chainId
                 )
             ) {
                 control.walletSyncPending = true;
@@ -233,20 +265,35 @@ export function createWalletController({
             }
 
             if (
-                typeof signerAddress !== "string" ||
+                !isValidAddress(signerAddress) ||
                 signerAddress.toLowerCase() !==
-                    normalizedAddress.toLowerCase()
+                    address.toLowerCase()
             ) {
                 throw new Error(
                     "Signer address does not match the connected wallet."
                 );
             }
 
-            state.walletProvider =
-                getWalletProvider() ||
-                signer.provider ||
-                signer;
+            const provider = getWalletProvider();
 
+            if (!provider) {
+                throw new Error(
+                    "Wallet provider is unavailable."
+                );
+            }
+
+            if (
+                !isCurrentWalletSession(
+                    sequence,
+                    address,
+                    chainId
+                )
+            ) {
+                control.walletSyncPending = true;
+                return;
+            }
+
+            state.walletProvider = provider;
             state.providerReady = true;
 
             setMessage(
@@ -257,9 +304,7 @@ export function createWalletController({
 
             updateActionButtons();
 
-            if (isAvailable(startDashboardRefresh)) {
-                startDashboardRefresh();
-            }
+            refreshDashboard();
 
         } catch (error) {
             console.error(
@@ -285,9 +330,7 @@ export function createWalletController({
             );
 
             if (state.connected && state.walletAddress) {
-                if (isAvailable(startDashboardRefresh)) {
-                    startDashboardRefresh();
-                }
+                refreshDashboard();
             }
         }
     }
@@ -321,39 +364,47 @@ export function createWalletController({
             return;
         }
 
-        control.walletListenersCleanup =
-            initializeWalletListeners({
-                onState: () => {
-                    void syncAppKitWallet();
-                },
+        const cleanup = initializeWalletListeners({
+            onState: () => {
+                void syncAppKitWallet();
+            },
 
-                onAccount: () => {
-                    void syncAppKitWallet();
-                },
+            onAccount: () => {
+                void syncAppKitWallet();
+            },
 
-                onNetwork: () => {
-                    void syncAppKitWallet();
-                },
+            onNetwork: () => {
+                void syncAppKitWallet();
+            },
 
-                onProvider: ({ provider, error } = {}) => {
-                    if (error) {
-                        console.error(
-                            "Wallet provider update error:",
-                            error
-                        );
-                    }
-
-                    if (provider) {
-                        state.walletProvider = provider;
-                    }
-
-                    state.providerReady = false;
-
-                    updateActionButtons();
-
-                    void syncAppKitWallet();
+            onProvider: ({ provider, error } = {}) => {
+                if (error) {
+                    console.error(
+                        "Wallet provider update error:",
+                        error
+                    );
                 }
-            });
+
+                if (provider) {
+                    state.walletProvider = provider;
+                } else {
+                    state.walletProvider = null;
+                    state.providerReady = false;
+                }
+
+                updateActionButtons();
+
+                void syncAppKitWallet();
+            }
+        });
+
+        if (typeof cleanup === "function") {
+            control.walletListenersCleanup = cleanup;
+        } else {
+            console.warn(
+                "Wallet listener cleanup function is unavailable."
+            );
+        }
     }
 
     function connectWallet() {
