@@ -18,5 +18,4 @@ josjis-staking/
 ├── CNAME
 ├── index.html
 ├── index.js
-├── PROJECT-TREE.md
 └── README.md
