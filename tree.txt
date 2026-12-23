@@ -7,7 +7,9 @@ josjis-staking/
 │   │   └── staking.css
 │   └── js/
 │       ├── staking/
-│       │   └── dom.js
+│       │   ├── dom.js
+│       │   ├── state.js
+│       │   └── ui.js
 │       └── staking.js
 ├── modules/
 │   ├── config.js
