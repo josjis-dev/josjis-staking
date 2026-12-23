@@ -7,6 +7,10 @@ import {
 } from "../../../modules/helpers.js";
 
 import {
+    CONFIG
+} from "../../../modules/config.js";
+
+import {
     getDurationConfig,
     getJJSBalance
 } from "../../../modules/contracts.js";
@@ -29,9 +33,14 @@ export function createFormController({
 
         try {
             const amount =
-                elements.stakeAmount?.value || "0";
+                elements.stakeAmount?.value?.trim() || "0";
 
             const parsedAmount = parseJJS(amount);
+
+            if (parsedAmount <= 0n || state.durationRewardBps <= 0n) {
+                elements.estimatedReward.textContent = "0";
+                return;
+            }
 
             const reward =
                 parsedAmount *
@@ -60,8 +69,7 @@ export function createFormController({
             state.durationRewardBps = 0n;
 
             if (elements.selectedRewardRate) {
-                elements.selectedRewardRate.textContent =
-                    "0%";
+                elements.selectedRewardRate.textContent = "0%";
             }
 
             updateStakeEstimate();
@@ -83,8 +91,7 @@ export function createFormController({
                 state.durationRewardBps = 0n;
 
                 if (elements.selectedRewardRate) {
-                    elements.selectedRewardRate.textContent =
-                        "0%";
+                    elements.selectedRewardRate.textContent = "0%";
                 }
 
                 setMessage(
@@ -129,8 +136,7 @@ export function createFormController({
             state.durationRewardBps = 0n;
 
             if (elements.selectedRewardRate) {
-                elements.selectedRewardRate.textContent =
-                    "0%";
+                elements.selectedRewardRate.textContent = "0%";
             }
 
             setMessage(
@@ -161,7 +167,7 @@ export function createFormController({
         if (
             !state.providerReady ||
             !state.contractReady ||
-            state.chainId !== CONFIG.chainId
+            state.chainId !== Number(CONFIG.chainId)
         ) {
             setMessage(
                 elements.stakeMessage,
@@ -183,21 +189,23 @@ export function createFormController({
         }
 
         const walletAddress = state.walletAddress;
+        const walletSequence = control.walletSyncSequence;
 
         try {
-            const balance = await getJJSBalance(
-                walletAddress
-            );
+            const balance = await getJJSBalance(walletAddress);
 
             const walletStillActive =
-                typeof isActiveWallet === "function"
-                    ? isActiveWallet(walletAddress)
-                    : Boolean(
-                        state.connected &&
-                        state.walletAddress &&
-                        state.walletAddress.toLowerCase() ===
-                            walletAddress.toLowerCase()
-                    );
+                walletSequence === control.walletSyncSequence &&
+                (
+                    typeof isActiveWallet === "function"
+                        ? isActiveWallet(walletAddress)
+                        : Boolean(
+                            state.connected &&
+                            state.walletAddress &&
+                            state.walletAddress.toLowerCase() ===
+                                walletAddress.toLowerCase()
+                        )
+                );
 
             if (!walletStillActive) {
                 return;
