@@ -7,6 +7,7 @@ josjis-staking/
 │   │   └── staking.css
 │   └── js/
 │       ├── staking/
+│       │   ├── app.js
 │       │   ├── contract-controller.js
 │       │   ├── dashboard-controller.js
 │       │   ├── dom.js
