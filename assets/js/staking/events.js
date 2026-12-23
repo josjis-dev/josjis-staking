@@ -1,4 +1,3 @@
-
 import { elements } from "./dom.js";
 
 export function createEvents({
@@ -10,6 +9,10 @@ export function createEvents({
 } = {}) {
     let abortController = null;
 
+    // ========================================================
+    // EVENT SETUP
+    // ========================================================
+
     function setupEventListeners() {
         if (abortController) {
             return;
@@ -19,6 +22,7 @@ export function createEvents({
 
         const { signal } = abortController;
 
+        // Connect wallet
         elements.connectBtn?.addEventListener(
             "click",
             () => {
@@ -27,6 +31,35 @@ export function createEvents({
             { signal }
         );
 
+        // Disconnect wallet
+        elements.disconnectBtn?.addEventListener(
+            "click",
+            async () => {
+                const button = elements.disconnectBtn;
+
+                if (button.disabled) {
+                    return;
+                }
+
+                button.disabled = true;
+
+                try {
+                    await walletController?.disconnectWallet?.();
+
+                } catch (error) {
+                    console.error(
+                        "Wallet disconnect event failed:",
+                        error
+                    );
+
+                } finally {
+                    button.disabled = false;
+                }
+            },
+            { signal }
+        );
+
+        // Refresh dashboard
         elements.refreshBtn?.addEventListener(
             "click",
             () => {
@@ -35,6 +68,7 @@ export function createEvents({
             { signal }
         );
 
+        // Stake tokens
         elements.stakeBtn?.addEventListener(
             "click",
             () => {
@@ -43,6 +77,7 @@ export function createEvents({
             { signal }
         );
 
+        // Set maximum amount
         elements.maxBtn?.addEventListener(
             "click",
             () => {
@@ -51,16 +86,20 @@ export function createEvents({
             { signal }
         );
 
+        // Copy wallet address
         elements.copyBtn?.addEventListener(
             "click",
             () => {
-                if (typeof handleCopyAddress === "function") {
+                if (
+                    typeof handleCopyAddress === "function"
+                ) {
                     void handleCopyAddress();
                 }
             },
             { signal }
         );
 
+        // Stake amount input
         elements.stakeAmount?.addEventListener(
             "input",
             () => {
@@ -69,6 +108,7 @@ export function createEvents({
             { signal }
         );
 
+        // Stake duration selection
         elements.stakeDuration?.addEventListener(
             "change",
             () => {
@@ -77,6 +117,7 @@ export function createEvents({
             { signal }
         );
 
+        // Position actions
         elements.positionsContainer?.addEventListener(
             "click",
             async event => {
@@ -105,15 +146,35 @@ export function createEvents({
                     return;
                 }
 
-                await transactionController?.handlePositionAction?.(
-                    action,
-                    positionId,
-                    button
-                );
+                button.disabled = true;
+
+                try {
+                    await transactionController
+                        ?.handlePositionAction?.(
+                            action,
+                            positionId,
+                            button
+                        );
+
+                } catch (error) {
+                    console.error(
+                        "Position action failed:",
+                        error
+                    );
+
+                } finally {
+                    if (button.isConnected) {
+                        button.disabled = false;
+                    }
+                }
             },
             { signal }
         );
     }
+
+    // ========================================================
+    // EVENT CLEANUP
+    // ========================================================
 
     function removeEventListeners() {
         if (!abortController) {
