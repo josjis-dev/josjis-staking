@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -34,7 +33,7 @@
 
     <link
         rel="stylesheet"
-        href="./staking.css"
+        href="./assets/css/staking.css"
     >
 </head>
 
@@ -118,6 +117,7 @@
                     class="staking-button secondary"
                     type="button"
                     hidden
+                    disabled
                 >
                     Copy Address
                 </button>
@@ -157,10 +157,12 @@
                     aria-hidden="true"
                 ></span>
 
-                <strong>Polygon Mainnet</strong>
+                <strong id="networkName">
+                    Polygon Mainnet
+                </strong>
             </div>
 
-            <span>
+            <span id="networkChainId">
                 Chain ID: 137
             </span>
 
@@ -343,7 +345,7 @@
                         </span>
 
                         <strong id="selectedRewardRate">
-                            Loading...
+                            0%
                         </strong>
                     </div>
 
@@ -367,13 +369,13 @@
                     </strong>
 
                     <p>
-                        Your JJS principal and reward can only be
-                        withdrawn or claimed after the lock period ends.
+                        Your JJS principal can only be withdrawn
+                        after the selected lock period ends.
                     </p>
 
                     <p>
-                        Principal withdrawal and reward claim are
-                        separate transactions.
+                        Principal withdrawal and reward claim
+                        are separate transactions.
                     </p>
 
                     <p>
@@ -535,48 +537,85 @@
     <!-- Centralized Staking Durations -->
     <script type="module">
         import {
+            configReady
+        } from "https://josjis.dev/config/config-loader.js";
+
+        import {
             DURATION_LABELS
         } from "./modules/config.js";
 
-        const durationSelect =
-            document.getElementById("stakeDuration");
+        async function initializeDurationOptions() {
+            const durationSelect =
+                document.getElementById("stakeDuration");
 
-        if (durationSelect) {
-            const defaultDuration =
-                durationSelect.dataset.defaultDuration;
+            if (!durationSelect) {
+                return;
+            }
 
-            const fragment =
-                document.createDocumentFragment();
+            try {
+                await configReady;
 
-            const durations = Object.entries(
-                DURATION_LABELS
-            ).sort(
-                ([first], [second]) =>
-                    Number(first) - Number(second)
-            );
+                const defaultDuration =
+                    durationSelect.dataset.defaultDuration;
 
-            for (const [duration, label] of durations) {
+                const durations = Object.entries(
+                    DURATION_LABELS
+                ).sort(
+                    ([first], [second]) =>
+                        Number(first) - Number(second)
+                );
+
+                if (durations.length === 0) {
+                    throw new Error(
+                        "No staking durations are configured."
+                    );
+                }
+
+                const fragment =
+                    document.createDocumentFragment();
+
+                for (const [duration, label] of durations) {
+                    const option =
+                        document.createElement("option");
+
+                    option.value = duration;
+                    option.textContent = label;
+
+                    if (duration === defaultDuration) {
+                        option.selected = true;
+                    }
+
+                    fragment.appendChild(option);
+                }
+
+                durationSelect.replaceChildren(fragment);
+
+            } catch (error) {
+                console.error(
+                    "Unable to initialize staking durations:",
+                    error
+                );
+
+                durationSelect.replaceChildren();
+
                 const option =
                     document.createElement("option");
 
-                option.value = duration;
-                option.textContent = label;
+                option.value = "";
+                option.textContent =
+                    "Unable to load durations";
 
-                if (duration === defaultDuration) {
-                    option.selected = true;
-                }
-
-                fragment.appendChild(option);
+                durationSelect.appendChild(option);
             }
-
-            durationSelect.replaceChildren(fragment);
         }
+
+        void initializeDurationOptions();
     </script>
 
     <!-- Staking Application -->
     <script
         type="module"
-        src="./staking.js"
+        src="./assets/js/staking.js"
     ></script>
 
 </body>
