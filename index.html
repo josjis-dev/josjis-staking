@@ -1,31 +1,37 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0c0914">
 
     <title>JJS Staking | JosJis</title>
 
     <meta
         name="description"
-        content="Official JosJis staking application on Polygon Mainnet."
+        content="Stake JJS tokens through the official JosJis staking application on Polygon."
     >
 
-    <link rel="canonical" href="https://staking.josjis.dev/">
+    <meta name="application-name" content="JosJis Staking">
+    <meta name="robots" content="index, follow">
+
+    <link
+        rel="canonical"
+        href="https://staking.josjis.dev/"
+    >
 
     <link
         rel="icon"
+        type="image/png"
         href="https://josjis.dev/assets/images/josjis-logo-circle.png"
     >
 
-    <!-- Shared JosJis Design System -->
     <link
         rel="stylesheet"
         href="https://josjis.dev/assets/css/shared-layout.css"
     >
 
-    <!-- Staking Application Styles -->
     <link
         rel="stylesheet"
         href="./staking.css"
@@ -37,11 +43,14 @@
     <!-- Shared Header -->
     <div data-josjis-header></div>
 
-    <!-- Main Staking Application -->
     <main class="staking-page">
 
+        <!-- Hero -->
         <section class="staking-hero">
-            <div class="staking-label">JOSJIS WEB3 ECOSYSTEM</div>
+
+            <div class="staking-label">
+                JOSJIS WEB3 ECOSYSTEM
+            </div>
 
             <h1>JJS Staking</h1>
 
@@ -54,25 +63,43 @@
                 href="https://josjis.dev/member.html"
                 class="staking-back-link"
             >
-                ← Back to Member Area
+                Back to Member Area
             </a>
+
         </section>
 
-        <!-- Wallet Information -->
-        <section class="staking-card">
+        <!-- Wallet -->
+        <section
+            class="staking-card"
+            aria-labelledby="walletHeading"
+        >
 
             <div class="staking-card-heading">
+
                 <div>
-                    <div class="staking-label">WALLET INFORMATION</div>
-                    <h2>Your Wallet</h2>
+                    <div class="staking-label">
+                        WALLET INFORMATION
+                    </div>
+
+                    <h2 id="walletHeading">
+                        Your Wallet
+                    </h2>
                 </div>
 
-                <span id="walletStatus" class="staking-status">
+                <span
+                    id="walletStatus"
+                    class="staking-status"
+                    aria-live="polite"
+                >
                     Checking...
                 </span>
+
             </div>
 
-            <div id="walletAddress" class="staking-address">
+            <div
+                id="walletAddress"
+                class="staking-address"
+            >
                 Not connected
             </div>
 
@@ -108,32 +135,53 @@
 
             </div>
 
-            <p id="stakingMessage" class="staking-message">
+            <p
+                id="stakingMessage"
+                class="staking-message"
+                aria-live="polite"
+            >
                 Restoring wallet session...
             </p>
 
         </section>
 
-        <!-- Network Information -->
-        <section class="staking-network">
+        <!-- Network -->
+        <section
+            class="staking-network"
+            aria-label="Blockchain network"
+        >
 
             <div>
-                <span class="network-dot"></span>
+                <span
+                    class="network-dot"
+                    aria-hidden="true"
+                ></span>
+
                 <strong>Polygon Mainnet</strong>
             </div>
 
-            <span>Chain ID: 137</span>
+            <span>
+                Chain ID: 137
+            </span>
 
         </section>
 
         <!-- Staking Overview -->
-        <section class="staking-section">
+        <section
+            class="staking-section"
+            aria-labelledby="overviewHeading"
+        >
 
             <div class="staking-section-heading">
 
                 <div>
-                    <div class="staking-label">YOUR STAKING</div>
-                    <h2>Staking Overview</h2>
+                    <div class="staking-label">
+                        YOUR STAKING
+                    </div>
+
+                    <h2 id="overviewHeading">
+                        Staking Overview
+                    </h2>
                 </div>
 
                 <button
@@ -142,7 +190,7 @@
                     type="button"
                     disabled
                 >
-                    ↻ Refresh
+                    Refresh
                 </button>
 
             </div>
@@ -150,27 +198,59 @@
             <div class="staking-overview-grid">
 
                 <article class="staking-stat-card">
-                    <span>Your Staked Principal</span>
-                    <strong id="totalStaked">--</strong>
+
+                    <span>
+                        Your Staked Principal
+                    </span>
+
+                    <strong id="totalStaked">
+                        --
+                    </strong>
+
                     <small>JJS</small>
+
                 </article>
 
                 <article class="staking-stat-card">
-                    <span>Available Balance</span>
-                    <strong id="availableBalance">--</strong>
+
+                    <span>
+                        Available Balance
+                    </span>
+
+                    <strong id="availableBalance">
+                        --
+                    </strong>
+
                     <small>JJS</small>
+
                 </article>
 
                 <article class="staking-stat-card">
-                    <span>Active Positions</span>
-                    <strong id="activePositions">--</strong>
+
+                    <span>
+                        Active Positions
+                    </span>
+
+                    <strong id="activePositions">
+                        --
+                    </strong>
+
                     <small>Positions</small>
+
                 </article>
 
                 <article class="staking-stat-card">
-                    <span>Pending Rewards</span>
-                    <strong id="pendingRewards">--</strong>
+
+                    <span>
+                        Pending Rewards
+                    </span>
+
+                    <strong id="pendingRewards">
+                        --
+                    </strong>
+
                     <small>JJS</small>
+
                 </article>
 
             </div>
@@ -178,17 +258,28 @@
         </section>
 
         <!-- Stake JJS -->
-        <section class="staking-section">
+        <section
+            class="staking-section"
+            aria-labelledby="stakeHeading"
+        >
 
             <div class="staking-section-heading">
+
                 <div>
-                    <div class="staking-label">START STAKING</div>
-                    <h2>Stake JJS</h2>
+                    <div class="staking-label">
+                        START STAKING
+                    </div>
+
+                    <h2 id="stakeHeading">
+                        Stake JJS
+                    </h2>
                 </div>
+
             </div>
 
             <div class="staking-card">
 
+                <!-- Amount -->
                 <div class="staking-form-group">
 
                     <label for="stakeAmount">
@@ -204,6 +295,7 @@
                             min="0"
                             step="any"
                             inputmode="decimal"
+                            autocomplete="off"
                             disabled
                         >
 
@@ -222,6 +314,7 @@
 
                 </div>
 
+                <!-- Duration -->
                 <div class="staking-form-group">
 
                     <label for="stakeDuration">
@@ -231,37 +324,47 @@
                     <select
                         id="stakeDuration"
                         class="staking-duration-select"
+                        data-default-duration="604800"
                         disabled
                     >
-                        <option value="60">1 Minute</option>
-                        <option value="300">5 Minutes</option>
-                        <option value="86400">1 Day</option>
-                        <option value="604800" selected>7 Days</option>
-                        <option value="2592000">30 Days</option>
-                        <option value="7776000">90 Days</option>
-                        <option value="15552000">180 Days</option>
-                        <option value="31536000">365 Days</option>
+                        <option value="">
+                            Loading durations...
+                        </option>
                     </select>
 
                 </div>
 
+                <!-- Reward Information -->
                 <div class="staking-lock-info">
 
                     <div>
-                        <span>Selected Reward</span>
-                        <strong id="selectedRewardRate">Loading...</strong>
+                        <span>
+                            Selected Reward
+                        </span>
+
+                        <strong id="selectedRewardRate">
+                            Loading...
+                        </strong>
                     </div>
 
                     <div>
-                        <span>Estimated Reward</span>
-                        <strong id="estimatedReward">0 JJS</strong>
+                        <span>
+                            Estimated Reward
+                        </span>
+
+                        <strong id="estimatedReward">
+                            0 JJS
+                        </strong>
                     </div>
 
                 </div>
 
+                <!-- Important Information -->
                 <div class="staking-notice">
 
-                    <strong>Important Information</strong>
+                    <strong>
+                        Important Information
+                    </strong>
 
                     <p>
                         Your JJS principal and reward can only be
@@ -280,6 +383,7 @@
 
                 </div>
 
+                <!-- Stake Action -->
                 <button
                     type="button"
                     id="stakeBtn"
@@ -289,7 +393,11 @@
                     Connect Wallet to Stake
                 </button>
 
-                <p id="stakeMessage" class="staking-message">
+                <p
+                    id="stakeMessage"
+                    class="staking-message"
+                    aria-live="polite"
+                >
                     Connect your wallet to start staking.
                 </p>
 
@@ -298,13 +406,21 @@
         </section>
 
         <!-- Staking Positions -->
-        <section class="staking-section">
+        <section
+            class="staking-section"
+            aria-labelledby="positionsHeading"
+        >
 
             <div class="staking-section-heading">
 
                 <div>
-                    <div class="staking-label">YOUR POSITIONS</div>
-                    <h2>My Staking Positions</h2>
+                    <div class="staking-label">
+                        YOUR POSITIONS
+                    </div>
+
+                    <h2 id="positionsHeading">
+                        My Staking Positions
+                    </h2>
                 </div>
 
             </div>
@@ -312,13 +428,21 @@
             <div
                 id="positionsContainer"
                 class="staking-positions"
+                aria-live="polite"
             >
 
                 <div class="staking-empty-state">
 
-                    <div class="empty-icon">🔒</div>
+                    <div
+                        class="empty-icon"
+                        aria-hidden="true"
+                    >
+                        🔒
+                    </div>
 
-                    <h3>No Staking Positions</h3>
+                    <h3>
+                        No Staking Positions
+                    </h3>
 
                     <p>
                         Your on-chain staking positions
@@ -334,18 +458,22 @@
         <!-- Reward Information -->
         <section class="staking-card reward-info">
 
-            <div class="staking-label">STAKING REWARDS</div>
+            <div class="staking-label">
+                STAKING REWARDS
+            </div>
 
-            <h2>JJS Reward System</h2>
+            <h2>
+                JJS Reward System
+            </h2>
 
             <p>
-                Rewards are calculated from the duration
+                Rewards are calculated using the duration
                 configuration stored in the staking smart contract.
             </p>
 
             <p>
-                Reward rates are fixed amounts for the selected
-                staking period, not annual percentage yields.
+                Reward rates represent fixed rewards for the
+                selected staking period, not annual percentage yields.
                 Rewards depend on available funded reward reserves.
             </p>
 
@@ -354,7 +482,9 @@
         <!-- Security Information -->
         <section class="staking-note">
 
-            <h3>About JosJis Staking</h3>
+            <h3>
+                About JosJis Staking
+            </h3>
 
             <p>
                 Staking uses a separate smart contract from
@@ -374,6 +504,7 @@
 
         </section>
 
+        <!-- Page Footer Text -->
         <div class="staking-footer">
             JosJis Web3 Ecosystem · Powered by Polygon
         </div>
@@ -400,6 +531,47 @@
         type="module"
         src="https://josjis.dev/assets/js/footer.js"
     ></script>
+
+    <!-- Centralized Staking Durations -->
+    <script type="module">
+        import {
+            DURATION_LABELS
+        } from "./modules/config.js";
+
+        const durationSelect =
+            document.getElementById("stakeDuration");
+
+        if (durationSelect) {
+            const defaultDuration =
+                durationSelect.dataset.defaultDuration;
+
+            const fragment =
+                document.createDocumentFragment();
+
+            const durations = Object.entries(
+                DURATION_LABELS
+            ).sort(
+                ([first], [second]) =>
+                    Number(first) - Number(second)
+            );
+
+            for (const [duration, label] of durations) {
+                const option =
+                    document.createElement("option");
+
+                option.value = duration;
+                option.textContent = label;
+
+                if (duration === defaultDuration) {
+                    option.selected = true;
+                }
+
+                fragment.appendChild(option);
+            }
+
+            durationSelect.replaceChildren(fragment);
+        }
+    </script>
 
     <!-- Staking Application -->
     <script
