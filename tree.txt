@@ -6,6 +6,8 @@ josjis-staking/
 │   ├── css/
 │   │   └── staking.css
 │   └── js/
+│       ├── staking/
+│       │   └── dom.js
 │       └── staking.js
 ├── modules/
 │   ├── config.js
