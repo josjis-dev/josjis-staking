@@ -10,97 +10,145 @@ import { state, control } from "./state.js";
 
 import { updateActionButtons } from "./ui.js";
 
+const EXPECTED_CHAIN_ID = Number(CONFIG.chainId);
+
+function isWalletReady() {
+    return (
+        state.connected &&
+        state.providerReady &&
+        state.contractReady &&
+        Number(state.chainId) === EXPECTED_CHAIN_ID
+    );
+}
+
+function createTextElement(tag, className, text) {
+    const element = document.createElement(tag);
+
+    if (className) {
+        element.className = className;
+    }
+
+    element.textContent = text ?? "";
+
+    return element;
+}
+
 export function createPositionsUI() {
+    function createActionButton(
+        action,
+        positionId,
+        label
+    ) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.textContent = label;
+
+        button.dataset.action = action;
+        button.dataset.positionId = String(positionId);
+
+        button.disabled = (
+            !isWalletReady() ||
+            state.busy ||
+            state.refreshing
+        );
+
+        return button;
+    }
+
     function createPositionElement(position) {
-        const card = document.createElement("div");
+        if (
+            !position ||
+            position.id === undefined ||
+            position.amount === undefined ||
+            position.reward === undefined
+        ) {
+            throw new Error("Invalid staking position data.");
+        }
+
+        const card = document.createElement("article");
 
         card.className = "position-card";
+        card.dataset.positionId = String(position.id);
 
-        const title = document.createElement("h3");
-        title.textContent = `Position #${position.id}`;
+        const title = createTextElement(
+            "h3",
+            "position-title",
+            `Position #${position.id}`
+        );
 
-        const amount = document.createElement("p");
-        amount.textContent =
-            `Staked: ${position.amountFormatted} JJS`;
+        const amount = createTextElement(
+            "p",
+            "position-amount",
+            `Staked: ${position.amountFormatted} JJS`
+        );
 
-        const reward = document.createElement("p");
-        reward.textContent =
-            `Reward: ${position.rewardFormatted} JJS`;
+        const reward = createTextElement(
+            "p",
+            "position-reward",
+            `Reward: ${position.rewardFormatted} JJS`
+        );
 
-        const unlock = document.createElement("p");
-        unlock.textContent =
-            `Unlock: ${position.unlockDate}`;
+        const unlock = createTextElement(
+            "p",
+            "position-unlock",
+            `Unlock: ${position.unlockDate}`
+        );
 
-        const countdown = document.createElement("p");
-        countdown.className = "position-countdown";
+        const countdown = createTextElement(
+            "p",
+            "position-countdown",
+            position.countdown || ""
+        );
+
         countdown.dataset.unlockTime =
             String(position.unlockTime);
 
-        countdown.textContent =
-            position.countdown || "";
+        const principalStatus = position.principalWithdrawn
+            ? "Principal withdrawn"
+            : position.unlocked
+                ? "Ready to withdraw"
+                : "Locked";
 
-        const status = document.createElement("p");
+        const status = createTextElement(
+            "p",
+            "position-status",
+            principalStatus
+        );
 
-        status.textContent =
-            position.principalWithdrawn
-                ? "Principal withdrawn"
-                : position.unlocked
-                    ? "Ready to withdraw"
-                    : "Locked";
+        const rewardStatusText = position.rewardClaimed
+            ? "Reward claimed"
+            : BigInt(position.reward) > 0n
+                ? "Reward available"
+                : "No reward";
 
-        const rewardStatus = document.createElement("p");
-
-        rewardStatus.textContent =
-            position.rewardClaimed
-                ? "Reward claimed"
-                : position.reward > 0n
-                    ? "Reward available"
-                    : "No reward";
+        const rewardStatus = createTextElement(
+            "p",
+            "position-reward-status",
+            rewardStatusText
+        );
 
         const actions = document.createElement("div");
         actions.className = "position-actions";
 
         if (position.canWithdraw) {
-            const withdrawButton =
-                document.createElement("button");
-
-            withdrawButton.type = "button";
-            withdrawButton.textContent =
-                "Withdraw Principal";
-
-            withdrawButton.dataset.action = "withdraw";
-            withdrawButton.dataset.positionId =
-                String(position.id);
-
-            withdrawButton.disabled =
-                !state.connected ||
-                !state.providerReady ||
-                state.chainId !== Number(CONFIG.chainId) ||
-                state.busy ||
-                state.refreshing;
-
-            actions.appendChild(withdrawButton);
+            actions.appendChild(
+                createActionButton(
+                    "withdraw",
+                    position.id,
+                    "Withdraw Principal"
+                )
+            );
         }
 
         if (position.canClaim) {
-            const claimButton =
-                document.createElement("button");
-
-            claimButton.type = "button";
-            claimButton.textContent = "Claim Reward";
-
-            claimButton.dataset.action = "claim";
-            claimButton.dataset.positionId =
-                String(position.id);
-
-            claimButton.disabled =
-                !state.connected ||
-                !state.providerReady ||
-                state.chainId !== Number(CONFIG.chainId) ||
-                state.busy ||
-                state.refreshing;
-
-            actions.appendChild(claimButton);
+            actions.appendChild(
+                createActionButton(
+                    "claim",
+                    position.id,
+                    "Claim Reward"
+                )
+            );
         }
 
         card.append(
@@ -117,26 +165,40 @@ export function createPositionsUI() {
         return card;
     }
 
+    function renderEmptyState() {
+        if (!elements.positionsContainer) {
+            return;
+        }
+
+        const empty = document.createElement("p");
+
+        empty.className = "positions-empty";
+
+        if (!state.connected) {
+            empty.textContent =
+                "Connect your wallet to view positions.";
+
+        } else if (state.positionsLoading) {
+            empty.textContent =
+                "Loading staking positions...";
+
+        } else {
+            empty.textContent =
+                "No staking positions found.";
+        }
+
+        elements.positionsContainer.replaceChildren(empty);
+    }
+
     function renderPositions(positions = state.positions) {
         if (!elements.positionsContainer) {
             return;
         }
 
-        elements.positionsContainer.replaceChildren();
-
         if (!Array.isArray(positions) || positions.length === 0) {
-            const empty = document.createElement("p");
-
-            empty.textContent = state.connected
-                ? state.positionsLoading
-                    ? "Loading staking positions..."
-                    : "No staking positions found."
-                : "Connect your wallet to view positions.";
-
-            elements.positionsContainer.appendChild(empty);
-
+            renderEmptyState();
             updateActionButtons();
-
+            updateCountdowns();
             return;
         }
 
@@ -148,7 +210,7 @@ export function createPositionsUI() {
             );
         }
 
-        elements.positionsContainer.appendChild(fragment);
+        elements.positionsContainer.replaceChildren(fragment);
 
         updateCountdowns();
         updateActionButtons();
@@ -172,25 +234,34 @@ export function createPositionsUI() {
     }
 
     function startCountdown() {
-        if (control.countdownInterval) {
+        if (control.countdownInterval !== null) {
             return;
         }
 
         updateCountdowns();
 
-        control.countdownInterval = setInterval(
+        control.countdownInterval = window.setInterval(
             updateCountdowns,
             1000
         );
     }
 
     function stopCountdown() {
-        if (!control.countdownInterval) {
+        if (control.countdownInterval === null) {
             return;
         }
 
-        clearInterval(control.countdownInterval);
+        window.clearInterval(control.countdownInterval);
+
         control.countdownInterval = null;
+    }
+
+    function destroy() {
+        stopCountdown();
+
+        if (elements.positionsContainer) {
+            elements.positionsContainer.replaceChildren();
+        }
     }
 
     return {
@@ -198,6 +269,7 @@ export function createPositionsUI() {
         renderPositions,
         updateCountdowns,
         startCountdown,
-        stopCountdown
+        stopCountdown,
+        destroy
     };
 }
