@@ -45,6 +45,13 @@ import {
 } from "./events.js";
 
 // ============================================================
+// APPLICATION LIFECYCLE
+// ============================================================
+
+let lifecycleSequence = 0;
+let applicationActive = false;
+
+// ============================================================
 // CONTROLLER INITIALIZATION
 // ============================================================
 
@@ -95,6 +102,13 @@ const walletController = {
     syncAppKitWallet: syncWalletSession,
 
     setupWalletListeners() {
+        if (
+            typeof control.walletListenersCleanup ===
+            "function"
+        ) {
+            return;
+        }
+
         const cleanup = setupWalletController();
 
         if (typeof cleanup === "function") {
@@ -183,13 +197,17 @@ function startRefreshTimer() {
 
     control.refreshInterval = setInterval(() => {
         if (
-            state.connected &&
-            !state.refreshing &&
-            !state.positionsLoading &&
-            !state.busy
+            !applicationActive ||
+            !state.connected ||
+            state.refreshing ||
+            state.positionsLoading ||
+            state.busy
         ) {
-            void dashboardController.refreshAll();
+            return;
         }
+
+        void dashboardController.refreshAll();
+
     }, interval);
 }
 
@@ -204,10 +222,14 @@ function startCountdownTimer() {
 
     positionsUI.updateCountdowns();
 
-    control.countdownInterval = setInterval(
-        positionsUI.updateCountdowns,
-        1000
-    );
+    control.countdownInterval = setInterval(() => {
+        if (!applicationActive) {
+            return;
+        }
+
+        positionsUI.updateCountdowns();
+
+    }, 1000);
 }
 
 // ============================================================
@@ -228,26 +250,30 @@ function stopTimers() {
 
 function cleanupWalletListeners() {
     if (
-        typeof control.walletListenersCleanup !== "function"
+        typeof control.walletListenersCleanup !==
+        "function"
     ) {
         return;
     }
 
+    const cleanup = control.walletListenersCleanup;
+
+    control.walletListenersCleanup = null;
+
     try {
-        control.walletListenersCleanup();
+        cleanup();
 
     } catch (error) {
         console.error(
             "Wallet listener cleanup failed:",
             error
         );
-
-    } finally {
-        control.walletListenersCleanup = null;
     }
 }
 
 function cleanupApplication() {
+    applicationActive = false;
+
     stopTimers();
 
     events.removeEventListeners();
@@ -259,57 +285,100 @@ function cleanupApplication() {
 // APPLICATION INITIALIZATION
 // ============================================================
 
+async function runInitialization(sequence) {
+    console.log(
+        "josjis staking initializing..."
+    );
+
+    updateNetworkInformation();
+    updateActionButtons();
+
+    events.setupEventListeners();
+
+    walletController.setupWalletListeners();
+
+    applicationActive = true;
+
+    startRefreshTimer();
+    startCountdownTimer();
+
+    const contractReady =
+        await contractController.initializeContracts();
+
+    if (
+        sequence !== lifecycleSequence ||
+        !applicationActive
+    ) {
+        return false;
+    }
+
+    if (contractReady) {
+        await formController.updateDurationInfo();
+    }
+
+    if (
+        sequence !== lifecycleSequence ||
+        !applicationActive
+    ) {
+        return false;
+    }
+
+    await walletController.syncAppKitWallet();
+
+    if (
+        sequence !== lifecycleSequence ||
+        !applicationActive
+    ) {
+        return false;
+    }
+
+    console.log(
+        "josjis staking initialized."
+    );
+
+    return true;
+}
+
 async function initialize() {
     if (control.initializationTask) {
         return control.initializationTask;
     }
 
-    control.initializationTask = (async () => {
-        console.log(
-            "josjis staking initializing..."
-        );
+    const sequence = ++lifecycleSequence;
 
-        updateNetworkInformation();
-        updateActionButtons();
+    const task = runInitialization(sequence)
+        .catch(error => {
+            if (sequence !== lifecycleSequence) {
+                return false;
+            }
 
-        events.setupEventListeners();
+            console.error(
+                "Staking application initialization failed:",
+                error
+            );
 
-        walletController.setupWalletListeners();
+            cleanupApplication();
 
-        startRefreshTimer();
-        startCountdownTimer();
+            setMessage(
+                elements.stakingMessage,
+                getErrorMessage(error),
+                "error"
+            );
 
-        const contractReady =
-            await contractController.initializeContracts();
+            return false;
+        })
+        .finally(() => {
+            if (
+                sequence === lifecycleSequence &&
+                !applicationActive
+            ) {
+                control.initializationTask = null;
+            }
+        });
 
-        if (contractReady) {
-            await formController.updateDurationInfo();
-        }
+    control.initializationTask = task;
 
-        await walletController.syncAppKitWallet();
-
-        console.log(
-            "josjis staking initialized."
-        );
-
-    })().catch(error => {
-        console.error(
-            "Staking application initialization failed:",
-            error
-        );
-
-        cleanupApplication();
-
-        setMessage(
-            elements.stakingMessage,
-            getErrorMessage(error),
-            "error"
-        );
-
-        control.initializationTask = null;
-    });
-
-    return control.initializationTask;
+    return task;
 }
 
 // ============================================================
@@ -317,6 +386,8 @@ async function initialize() {
 // ============================================================
 
 function destroy() {
+    ++lifecycleSequence;
+
     cleanupApplication();
 
     control.initializationTask = null;
