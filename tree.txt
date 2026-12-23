@@ -10,6 +10,7 @@ josjis-staking/
 │       │   ├── contract-controller.js
 │       │   ├── dashboard-controller.js
 │       │   ├── dom.js
+│       │   ├── positions-ui.js
 │       │   ├── state.js
 │       │   ├── ui.js
 │       │   └── wallet-controller.js
