@@ -12,6 +12,8 @@ josjis-staking/
     assets/
         css/
             staking.css
+        js/
+            staking.js
     modules/
         config.js
         contracts.js
