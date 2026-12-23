@@ -1,12 +1,9 @@
 
 import { CONFIG } from "../../../modules/config.js";
+
 import {
     getErrorMessage
 } from "../../../modules/helpers.js";
-
-import {
-    clearDashboard
-} from "../../../modules/dashboard.js";
 
 import { elements } from "./dom.js";
 import { state, control } from "./state.js";
@@ -101,6 +98,16 @@ async function handleCopyAddress() {
         return;
     }
 
+    if (!navigator.clipboard?.writeText) {
+        setMessage(
+            elements.stakingMessage,
+            "Clipboard access is unavailable.",
+            "error"
+        );
+
+        return;
+    }
+
     try {
         await navigator.clipboard.writeText(
             state.walletAddress
@@ -189,6 +196,33 @@ function stopTimers() {
     }
 }
 
+function cleanupWalletListeners() {
+    if (
+        typeof control.walletListenersCleanup === "function"
+    ) {
+        try {
+            control.walletListenersCleanup();
+
+        } catch (error) {
+            console.error(
+                "Wallet listener cleanup failed:",
+                error
+            );
+
+        } finally {
+            control.walletListenersCleanup = null;
+        }
+    }
+}
+
+function cleanupApplication() {
+    stopTimers();
+
+    events.removeEventListeners();
+
+    cleanupWalletListeners();
+}
+
 async function initialize() {
     if (control.initializationTask) {
         return control.initializationTask;
@@ -228,15 +262,13 @@ async function initialize() {
             error
         );
 
+        cleanupApplication();
+
         setMessage(
             elements.stakingMessage,
             getErrorMessage(error),
             "error"
         );
-
-        stopTimers();
-
-        events.removeEventListeners();
 
         control.initializationTask = null;
     });
@@ -245,14 +277,7 @@ async function initialize() {
 }
 
 function destroy() {
-    stopTimers();
-
-    events.removeEventListeners();
-
-    if (typeof control.walletListenersCleanup === "function") {
-        control.walletListenersCleanup();
-        control.walletListenersCleanup = null;
-    }
+    cleanupApplication();
 
     control.initializationTask = null;
 
@@ -280,6 +305,7 @@ if (document.readyState === "loading") {
         },
         { once: true }
     );
+
 } else {
     void initialize();
 }
