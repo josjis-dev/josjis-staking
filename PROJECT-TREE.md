@@ -7,7 +7,6 @@ josjis-staking/
     README.md
     index.html
     index.js
-    staking.css
     staking.js
     assets/
         css/
