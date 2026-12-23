@@ -1,7 +1,7 @@
 
 /**
  * ============================================================
- * PROJECT: JOSJIS
+ * PROJECT: josjis
  * MODULE: STAKING WALLET
  * FILE: modules/wallet.js
  * NETWORK: Polygon Mainnet
@@ -45,13 +45,16 @@ const { Contract } = await import(
 );
 
 // ============================================================
-// 3. JOSJIS CORE
+// 3. JOSJIS CORE PUBLIC API
 // ============================================================
 
 import {
-    Wallet,
+    Wallet
+} from "https://josjis.dev/assets/js/core/public/wallet.js";
+
+import {
     Transaction
-} from "https://josjis.dev/assets/js/core/index.js";
+} from "https://josjis.dev/assets/js/core/public/transaction.js";
 
 // ============================================================
 // 4. STAKING CONFIGURATION
@@ -102,12 +105,6 @@ let walletListenersCleanup = null;
 // 7. PROVIDER VALIDATION
 // ============================================================
 
-/**
- * Validates an EIP-1193-compatible wallet provider.
- *
- * @param {object} provider - Wallet provider to validate.
- * @returns {boolean} True if the provider is valid.
- */
 export function validateWalletProvider(provider) {
     if (
         !provider ||
@@ -121,12 +118,6 @@ export function validateWalletProvider(provider) {
     return true;
 }
 
-/**
- * Checks whether a provider is a Universal Provider.
- *
- * @param {object} provider - Original wallet provider.
- * @returns {boolean} True if the provider is a Universal Provider.
- */
 function isUniversalProvider(provider) {
     return Boolean(
         provider &&
@@ -139,31 +130,17 @@ function isUniversalProvider(provider) {
 // 8. LOCAL STATE MANAGEMENT
 // ============================================================
 
-/**
- * Invalidates local BrowserProvider and signer references.
- */
 function invalidateLocalSignerReferences() {
     browserProvider = null;
     walletSigner = null;
 }
 
-/**
- * Synchronizes the provider reference with JosJis Core.
- *
- * @returns {object|null} Core-managed wallet provider.
- */
 function syncCoreProviderReferences() {
     walletProvider = Transaction.getWalletProvider();
 
     return walletProvider;
 }
 
-/**
- * Normalizes a wallet address.
- *
- * @param {string|null} address - Wallet address.
- * @returns {string|null} Normalized address.
- */
 function normalizeAddress(address) {
     if (
         typeof address !== "string" ||
@@ -175,12 +152,6 @@ function normalizeAddress(address) {
     return address.trim();
 }
 
-/**
- * Normalizes a chain ID.
- *
- * @param {number|string|null} chainId - Chain ID.
- * @returns {number|null} Normalized chain ID.
- */
 function normalizeChainId(chainId) {
     if (
         chainId === undefined ||
@@ -197,11 +168,6 @@ function normalizeChainId(chainId) {
         : null;
 }
 
-/**
- * Safely retrieves the current AppKit session.
- *
- * @returns {object|null} Current wallet session.
- */
 function readAppKitSession() {
     try {
         return {
@@ -222,12 +188,6 @@ function readAppKitSession() {
 // 9. SET WALLET PROVIDER
 // ============================================================
 
-/**
- * Registers an AppKit or EIP-1193 provider through JosJis Core.
- *
- * @param {object} provider - Original wallet provider.
- * @returns {boolean} True if the provider was registered.
- */
 export function setWalletProvider(provider) {
     if (!provider) {
         clearWalletSession();
@@ -272,11 +232,6 @@ export function setWalletProvider(provider) {
 // 10. GET WALLET PROVIDER
 // ============================================================
 
-/**
- * Retrieves the provider managed by JosJis Core.
- *
- * @returns {object|null} Core-managed wallet provider.
- */
 export function getWalletProvider() {
     return syncCoreProviderReferences();
 }
@@ -285,11 +240,6 @@ export function getWalletProvider() {
 // 11. SYNCHRONIZE APPKIT ACCOUNT
 // ============================================================
 
-/**
- * Synchronizes local wallet information with AppKit.
- *
- * @returns {object|null} Synchronized wallet information.
- */
 export function syncAppKitAccount() {
     const session = readAppKitSession();
 
@@ -324,11 +274,6 @@ export function syncAppKitAccount() {
 // 12. INITIALIZE WALLET PROVIDER
 // ============================================================
 
-/**
- * Initializes the wallet provider through JosJis Core.
- *
- * @returns {Promise<object|null>} Initialized wallet provider.
- */
 export async function initializeWalletProvider() {
     if (providerInitialization) {
         return providerInitialization;
@@ -392,12 +337,6 @@ export async function initializeWalletProvider() {
 // 13. SUBSCRIPTION MANAGEMENT
 // ============================================================
 
-/**
- * Safely notifies registered listeners.
- *
- * @param {string} type - Subscription type.
- * @param {*} payload - Normalized event payload.
- */
 function notifySubscriptionListeners(type, payload) {
     const listeners = subscriptionListeners[type];
 
@@ -417,15 +356,6 @@ function notifySubscriptionListeners(type, payload) {
     }
 }
 
-/**
- * Registers one shared Core subscription per event type.
- *
- * @param {string} type - Subscription type.
- * @param {Function} callback - Event callback.
- * @param {Function} subscribe - Core subscription function.
- * @param {Function} normalize - Event normalization function.
- * @returns {Function} Unsubscribe function.
- */
 function registerSubscription(
     type,
     callback,
@@ -512,15 +442,6 @@ function registerSubscription(
 // 14. SUBSCRIBE APPKIT PROVIDER
 // ============================================================
 
-/**
- * Subscribes to provider changes through JosJis Core.
- *
- * Callback payload:
- * { provider, error }
- *
- * @param {Function} callback - Provider event callback.
- * @returns {Function} Unsubscribe function.
- */
 export function subscribeWalletProvider(
     callback = () => {}
 ) {
@@ -591,12 +512,6 @@ export function subscribeWalletProvider(
 // 15. SUBSCRIBE APPKIT ACCOUNT
 // ============================================================
 
-/**
- * Subscribes to account changes through JosJis Core.
- *
- * @param {Function} callback - Account event callback.
- * @returns {Function} Unsubscribe function.
- */
 export function subscribeWalletAccount(
     callback = () => {}
 ) {
@@ -621,12 +536,6 @@ export function subscribeWalletAccount(
 // 16. SUBSCRIBE APPKIT NETWORK
 // ============================================================
 
-/**
- * Subscribes to network changes through JosJis Core.
- *
- * @param {Function} callback - Network event callback.
- * @returns {Function} Unsubscribe function.
- */
 export function subscribeWalletNetwork(
     callback = () => {}
 ) {
@@ -659,12 +568,6 @@ export function subscribeWalletNetwork(
 // 17. SUBSCRIBE APPKIT STATE
 // ============================================================
 
-/**
- * Subscribes to general AppKit state changes.
- *
- * @param {Function} callback - State event callback.
- * @returns {Function} Unsubscribe function.
- */
 export function subscribeWalletState(
     callback = () => {}
 ) {
@@ -680,14 +583,6 @@ export function subscribeWalletState(
 // 18. INITIALIZE APPKIT LISTENERS
 // ============================================================
 
-/**
- * Initializes all wallet subscriptions used by staking.
- *
- * Calling this function again replaces the previous listener set.
- *
- * @param {object} callbacks - Wallet event callbacks.
- * @returns {Function} Cleanup function.
- */
 export function initializeWalletListeners(
     callbacks = {}
 ) {
@@ -754,12 +649,6 @@ export function initializeWalletListeners(
 // 19. CREATE BROWSER PROVIDER
 // ============================================================
 
-/**
- * Retrieves the shared BrowserProvider from JosJis Core.
- *
- * @param {object} provider - Optional provider to register first.
- * @returns {Promise<object>} Core BrowserProvider.
- */
 export async function createBrowserProvider(
     provider = null
 ) {
@@ -797,12 +686,6 @@ export async function createBrowserProvider(
 // 20. GET CONNECTED WALLET ADDRESS
 // ============================================================
 
-/**
- * Retrieves the connected wallet address.
- *
- * @param {object} provider - Optional wallet provider.
- * @returns {Promise<string>} Connected wallet address.
- */
 export async function getConnectedAddress(
     provider = null
 ) {
@@ -847,12 +730,6 @@ export async function getConnectedAddress(
 // 21. GET WALLET SIGNER
 // ============================================================
 
-/**
- * Retrieves and validates the wallet signer through JosJis Core.
- *
- * @param {object} provider - Optional provider to register first.
- * @returns {Promise<object>} Connected wallet signer.
- */
 export async function getWalletSigner(provider = null) {
     if (provider) {
         setWalletProvider(provider);
@@ -951,11 +828,6 @@ export async function getWalletSigner(provider = null) {
 // 22. GET SIGNER CONTRACTS
 // ============================================================
 
-/**
- * Creates staking-specific contracts using the Core signer.
- *
- * @returns {Promise<object>} Provider, signer, address, and contracts.
- */
 export async function getSignerContracts() {
     const session = syncAppKitAccount();
 
@@ -1034,11 +906,6 @@ export async function getSignerContracts() {
 // 23. GET WALLET SESSION
 // ============================================================
 
-/**
- * Retrieves the current staking wallet session.
- *
- * @returns {object} Current wallet session information.
- */
 export function getWalletSession() {
     walletProvider =
         Transaction.getWalletProvider();
@@ -1063,11 +930,6 @@ export function getWalletSession() {
 // 24. CLEAR WALLET SESSION
 // ============================================================
 
-/**
- * Clears local wallet references and Core transaction references.
- *
- * This does not disconnect the wallet from Reown AppKit.
- */
 export function clearWalletSession() {
     Transaction.clearWalletSession();
 
@@ -1091,11 +953,6 @@ export function clearWalletSession() {
 // 25. CHECK WALLET CONNECTION
 // ============================================================
 
-/**
- * Validates the current wallet connection, account, and network.
- *
- * @returns {Promise<object>} Wallet connection validation result.
- */
 export async function checkWalletConnection() {
     try {
         const session = syncAppKitAccount();
