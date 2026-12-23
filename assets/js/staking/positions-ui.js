@@ -1,11 +1,12 @@
 
 import { CONFIG } from "../../../modules/config.js";
+
 import {
     formatCountdown
 } from "../../../modules/helpers.js";
 
 import { elements } from "./dom.js";
-import { state } from "./state.js";
+import { state, control } from "./state.js";
 
 import { updateActionButtons } from "./ui.js";
 
@@ -74,7 +75,7 @@ export function createPositionsUI() {
             withdrawButton.disabled =
                 !state.connected ||
                 !state.providerReady ||
-                state.chainId !== CONFIG.chainId ||
+                state.chainId !== Number(CONFIG.chainId) ||
                 state.busy ||
                 state.refreshing;
 
@@ -95,7 +96,7 @@ export function createPositionsUI() {
             claimButton.disabled =
                 !state.connected ||
                 !state.providerReady ||
-                state.chainId !== CONFIG.chainId ||
+                state.chainId !== Number(CONFIG.chainId) ||
                 state.busy ||
                 state.refreshing;
 
@@ -149,6 +150,7 @@ export function createPositionsUI() {
 
         elements.positionsContainer.appendChild(fragment);
 
+        updateCountdowns();
         updateActionButtons();
     }
 
@@ -170,25 +172,25 @@ export function createPositionsUI() {
     }
 
     function startCountdown() {
-        updateCountdowns();
-
-        if (state.countdownInterval) {
-            clearInterval(state.countdownInterval);
+        if (control.countdownInterval) {
+            return;
         }
 
-        state.countdownInterval = setInterval(
+        updateCountdowns();
+
+        control.countdownInterval = setInterval(
             updateCountdowns,
             1000
         );
     }
 
     function stopCountdown() {
-        if (!state.countdownInterval) {
+        if (!control.countdownInterval) {
             return;
         }
 
-        clearInterval(state.countdownInterval);
-        state.countdownInterval = null;
+        clearInterval(control.countdownInterval);
+        control.countdownInterval = null;
     }
 
     return {
