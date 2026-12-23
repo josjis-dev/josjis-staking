@@ -1,7 +1,7 @@
 
 /**
  * ============================================================
- * PROJECT: JOSJIS
+ * PROJECT: josjis
  * MODULE: STAKING HELPERS
  * FILE: modules/helpers.js
  * ============================================================
@@ -11,6 +11,7 @@
  *
  * RESPONSIBILITIES:
  * - Format and parse JJS token amounts.
+ * - Format JJS amounts for numeric inputs.
  * - Calculate and format staking countdowns.
  * - Format Unix timestamps.
  * - Shorten wallet addresses and transaction hashes.
@@ -37,7 +38,9 @@ await configReady;
 const APP_CONFIG = getConfig();
 
 if (!APP_CONFIG?.tokens?.JJS) {
-    throw new Error("JJS token configuration is unavailable.");
+    throw new Error(
+        "JJS token configuration is unavailable."
+    );
 }
 
 const JJS_DECIMALS = Number(
@@ -49,17 +52,44 @@ if (
     JJS_DECIMALS < 0 ||
     JJS_DECIMALS > 255
 ) {
-    throw new Error("Invalid JJS token decimals configuration.");
+    throw new Error(
+        "Invalid JJS token decimals configuration."
+    );
 }
 
 const JJS_UNIT = 10n ** BigInt(JJS_DECIMALS);
 
 // ============================================================
-// 2. FORMAT JJS AMOUNT
+// 2. NORMALIZE JJS BASE UNITS
+// ============================================================
+
+/**
+ * Converts a token base-unit value into a normalized BigInt.
+ *
+ * @param {bigint|string|number} value - Token amount in base units.
+ * @returns {bigint} Normalized token amount.
+ */
+function normalizeJJSAmount(value) {
+    if (
+        typeof value === "number" &&
+        !Number.isSafeInteger(value)
+    ) {
+        throw new Error(
+            "Invalid JJS base-unit amount."
+        );
+    }
+
+    return BigInt(value ?? 0);
+}
+
+// ============================================================
+// 3. FORMAT JJS AMOUNT
 // ============================================================
 
 /**
  * Converts JJS base units into a readable decimal string.
+ *
+ * Includes thousands separators for interface display.
  *
  * @param {bigint|string|number} value - Token amount in base units.
  * @param {number} precision - Maximum displayed decimal places.
@@ -67,10 +97,12 @@ const JJS_UNIT = 10n ** BigInt(JJS_DECIMALS);
  */
 export function formatJJS(value, precision = 4) {
     try {
-        const amount = BigInt(value ?? 0);
+        const amount = normalizeJJSAmount(value);
 
         const negative = amount < 0n;
-        const absoluteAmount = negative ? -amount : amount;
+        const absoluteAmount = negative
+            ? -amount
+            : amount;
 
         const whole = absoluteAmount / JJS_UNIT;
         const fraction = absoluteAmount % JJS_UNIT;
@@ -89,25 +121,98 @@ export function formatJJS(value, precision = 4) {
             .slice(0, safePrecision)
             .replace(/0+$/, "");
 
-        const formattedWhole = whole.toLocaleString("en-US");
+        const formattedWhole =
+            whole.toLocaleString("en-US");
 
         if (!fractionText) {
-            return `${negative ? "-" : ""}${formattedWhole}`;
+            return (
+                `${negative ? "-" : ""}` +
+                formattedWhole
+            );
         }
 
         return (
-            `${negative ? "-" : ""}${formattedWhole}.` +
-            fractionText
+            `${negative ? "-" : ""}` +
+            `${formattedWhole}.${fractionText}`
         );
 
     } catch (error) {
-        console.error("[Helpers] JJS formatting failed:", error);
+        console.error(
+            "[Helpers] JJS formatting failed:",
+            error
+        );
+
         return "0";
     }
 }
 
 // ============================================================
-// 3. PARSE JJS AMOUNT
+// 4. FORMAT JJS FOR NUMERIC INPUT
+// ============================================================
+
+/**
+ * Converts JJS base units into a plain decimal string.
+ *
+ * Does not include thousands separators.
+ * Suitable for HTML input type="number".
+ *
+ * @param {bigint|string|number} value - Token amount in base units.
+ * @param {number} precision - Maximum displayed decimal places.
+ * @returns {string} Plain decimal amount.
+ */
+export function formatJJSInput(
+    value,
+    precision = JJS_DECIMALS
+) {
+    try {
+        const amount = normalizeJJSAmount(value);
+
+        const negative = amount < 0n;
+        const absoluteAmount = negative
+            ? -amount
+            : amount;
+
+        const whole = absoluteAmount / JJS_UNIT;
+        const fraction = absoluteAmount % JJS_UNIT;
+
+        const safePrecision = Math.max(
+            0,
+            Math.min(
+                JJS_DECIMALS,
+                Math.trunc(Number(precision) || 0)
+            )
+        );
+
+        const fractionText = fraction
+            .toString()
+            .padStart(JJS_DECIMALS, "0")
+            .slice(0, safePrecision)
+            .replace(/0+$/, "");
+
+        if (!fractionText) {
+            return (
+                `${negative ? "-" : ""}` +
+                whole.toString()
+            );
+        }
+
+        return (
+            `${negative ? "-" : ""}` +
+            `${whole.toString()}.${fractionText}`
+        );
+
+    } catch (error) {
+        console.error(
+            "[Helpers] JJS input formatting failed:",
+            error
+        );
+
+        return "0";
+    }
+}
+
+// ============================================================
+// 5. PARSE JJS AMOUNT
 // ============================================================
 
 /**
@@ -127,20 +232,29 @@ export function parseJJS(value) {
 
     const amount = String(value).trim();
 
+    const fractionPattern = JJS_DECIMALS > 0
+        ? `(?:\\.\\d{1,${JJS_DECIMALS}})?`
+        : "";
+
     const amountPattern = new RegExp(
-        `^\\d+(\\.\\d{1,${JJS_DECIMALS}})?$`
+        `^\\d+${fractionPattern}$`
     );
 
     if (!amountPattern.test(amount)) {
-        throw new Error("Enter a valid JJS amount.");
+        throw new Error(
+            "Enter a valid JJS amount."
+        );
     }
 
-    const [whole, fraction = ""] = amount.split(".");
+    const [whole, fraction = ""] =
+        amount.split(".");
 
-    const fractionalUnits = BigInt(
-        (fraction + "0".repeat(JJS_DECIMALS))
-            .slice(0, JJS_DECIMALS) || "0"
-    );
+    const fractionalUnits = JJS_DECIMALS > 0
+        ? BigInt(
+            (fraction + "0".repeat(JJS_DECIMALS))
+                .slice(0, JJS_DECIMALS) || "0"
+        )
+        : 0n;
 
     return (
         BigInt(whole) * JJS_UNIT +
@@ -149,7 +263,7 @@ export function parseJJS(value) {
 }
 
 // ============================================================
-// 4. FORMAT COUNTDOWN
+// 6. FORMAT COUNTDOWN
 // ============================================================
 
 /**
@@ -169,7 +283,9 @@ export function formatCountdown(unlockTime) {
             return "--";
         }
 
-        const now = Math.floor(Date.now() / 1000);
+        const now = Math.floor(
+            Date.now() / 1000
+        );
 
         let remaining = unlock - now;
 
@@ -177,33 +293,54 @@ export function formatCountdown(unlockTime) {
             return "Unlocked";
         }
 
-        const days = Math.floor(remaining / 86400);
+        const days = Math.floor(
+            remaining / 86400
+        );
+
         remaining %= 86400;
 
-        const hours = Math.floor(remaining / 3600);
+        const hours = Math.floor(
+            remaining / 3600
+        );
+
         remaining %= 3600;
 
-        const minutes = Math.floor(remaining / 60);
+        const minutes = Math.floor(
+            remaining / 60
+        );
+
         const seconds = remaining % 60;
 
         const parts = [];
 
-        if (days > 0) parts.push(`${days}d`);
-        if (hours > 0) parts.push(`${hours}h`);
-        if (minutes > 0) parts.push(`${minutes}m`);
+        if (days > 0) {
+            parts.push(`${days}d`);
+        }
+
+        if (hours > 0) {
+            parts.push(`${hours}h`);
+        }
+
+        if (minutes > 0) {
+            parts.push(`${minutes}m`);
+        }
 
         parts.push(`${seconds}s`);
 
         return parts.join(" ");
 
     } catch (error) {
-        console.error("[Helpers] Countdown formatting failed:", error);
+        console.error(
+            "[Helpers] Countdown formatting failed:",
+            error
+        );
+
         return "--";
     }
 }
 
 // ============================================================
-// 5. GET TIME REMAINING
+// 7. GET TIME REMAINING
 // ============================================================
 
 /**
@@ -222,13 +359,18 @@ export function getTimeRemaining(unlockTime) {
         return 0;
     }
 
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor(
+        Date.now() / 1000
+    );
 
-    return Math.max(0, unlock - now);
+    return Math.max(
+        0,
+        unlock - now
+    );
 }
 
 // ============================================================
-// 6. FORMAT DATE
+// 8. FORMAT DATE
 // ============================================================
 
 /**
@@ -248,7 +390,9 @@ export function formatDate(timestamp) {
             return "--";
         }
 
-        const date = new Date(unixTimestamp * 1000);
+        const date = new Date(
+            unixTimestamp * 1000
+        );
 
         if (Number.isNaN(date.getTime())) {
             return "--";
@@ -263,13 +407,17 @@ export function formatDate(timestamp) {
         });
 
     } catch (error) {
-        console.error("[Helpers] Date formatting failed:", error);
+        console.error(
+            "[Helpers] Date formatting failed:",
+            error
+        );
+
         return "--";
     }
 }
 
 // ============================================================
-// 7. SHORTEN WALLET ADDRESS
+// 9. SHORTEN WALLET ADDRESS
 // ============================================================
 
 /**
@@ -280,7 +428,11 @@ export function formatDate(timestamp) {
  * @param {number} end - Retained trailing characters.
  * @returns {string} Shortened address.
  */
-export function shortenAddress(address, start = 6, end = 4) {
+export function shortenAddress(
+    address,
+    start = 6,
+    end = 4
+) {
     if (
         typeof address !== "string" ||
         !/^0x[a-fA-F0-9]{40}$/.test(address)
@@ -290,12 +442,18 @@ export function shortenAddress(address, start = 6, end = 4) {
 
     const safeStart = Math.max(
         1,
-        Math.min(40, Math.trunc(Number(start) || 6))
+        Math.min(
+            40,
+            Math.trunc(Number(start) || 6)
+        )
     );
 
     const safeEnd = Math.max(
         1,
-        Math.min(40 - safeStart, Math.trunc(Number(end) || 4))
+        Math.min(
+            40 - safeStart,
+            Math.trunc(Number(end) || 4)
+        )
     );
 
     return (
@@ -306,7 +464,7 @@ export function shortenAddress(address, start = 6, end = 4) {
 }
 
 // ============================================================
-// 8. GET ERROR MESSAGE
+// 10. GET ERROR MESSAGE
 // ============================================================
 
 /**
@@ -346,7 +504,7 @@ export function getErrorMessage(error) {
 }
 
 // ============================================================
-// 9. VALIDATE WALLET ADDRESS
+// 11. VALIDATE WALLET ADDRESS
 // ============================================================
 
 /**
@@ -363,7 +521,7 @@ export function isValidAddress(address) {
 }
 
 // ============================================================
-// 10. FORMAT TRANSACTION HASH
+// 12. FORMAT TRANSACTION HASH
 // ============================================================
 
 /**
@@ -380,5 +538,9 @@ export function shortenHash(hash) {
         return "--";
     }
 
-    return hash.slice(0, 10) + "..." + hash.slice(-8);
+    return (
+        hash.slice(0, 10) +
+        "..." +
+        hash.slice(-8)
+    );
 }
