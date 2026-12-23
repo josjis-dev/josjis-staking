@@ -1,63 +1,91 @@
-
 name: Update Project Tree
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+push:
+branches:
+- main
+workflow_dispatch:
 
 permissions:
-  contents: write
+contents: write
 
 jobs:
-  update-tree:
-    runs-on: ubuntu-latest
+update-tree:
+runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
 
-      - name: Generate directory tree
-        run: |
-          python3 - <<'PY'
-          import os
+  - name: Generate tree.txt
+    run: |
+      python3 - <<'PY'
+      import os
 
-          excluded = {
-              ".git",
-              ".github",
-              "node_modules"
-          }
+      ROOT = "."
+      OUTPUT_FILE = "tree.txt"
 
-          output = ["# Project Directory Tree", "", "```text"]
+      EXCLUDED_DIRS = {
+          ".git",
+          "node_modules",
+      }
 
-          for root, dirs, files in os.walk("."):
-              dirs[:] = sorted(
-                  d for d in dirs if d not in excluded
-              )
-              files = sorted(files)
+      def generate_tree(directory, prefix=""):
+          entries = []
 
-              level = root.count(os.sep)
-              name = os.path.basename(root) if root != "." else os.path.basename(os.getcwd())
+          with os.scandir(directory) as scanner:
+              for entry in scanner:
+                  if entry.is_dir(follow_symlinks=False):
+                      if entry.name in EXCLUDED_DIRS:
+                          continue
+                      entries.append((entry.name, True))
+                  elif entry.is_file(follow_symlinks=False):
+                      entries.append((entry.name, False))
 
-              if root == ".":
-                  output.append(name + "/")
-              else:
-                  output.append("    " * level + name + "/")
+          entries.sort(key=lambda item: (not item[1], item[0].lower()))
 
-              for filename in files:
-                  output.append("    " * (level + 1) + filename)
+          lines = []
 
-          output.extend(["```", ""])
-          
-          with open("PROJECT-TREE.md", "w", encoding="utf-8") as file:
-              file.write("\n".join(output))
-          PY
+          for index, (name, is_dir) in enumerate(entries):
+              is_last = index == len(entries) - 1
+              connector = "└── " if is_last else "├── "
 
-      - name: Commit updated tree
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add PROJECT-TREE.md
-          git diff --cached --quiet || git commit -m "Update project directory tree"
-          git push
+              lines.append(prefix + connector + name + ("/" if is_dir else ""))
+
+              if is_dir:
+                  next_prefix = prefix + ("    " if is_last else "│   ")
+                  lines.extend(
+                      generate_tree(
+                          os.path.join(directory, name),
+                          next_prefix
+                      )
+                  )
+
+          return lines
+
+      project_name = os.path.basename(os.path.abspath(ROOT))
+
+      output = [
+          project_name + "/",
+          *generate_tree(ROOT)
+      ]
+
+      with open(OUTPUT_FILE, "w", encoding="utf-8") as file:
+          file.write("\n".join(output) + "\n")
+
+      print(f"Generated {OUTPUT_FILE}")
+      PY
+
+  - name: Commit updated tree
+    run: |
+      git config user.name "github-actions[bot]"
+      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      git add tree.txt
+
+      if git diff --cached --quiet; then
+        echo "No tree changes detected."
+      else
+        git commit -m "Update project tree"
+        git push
+      fi
