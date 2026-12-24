@@ -1,7 +1,24 @@
 
 import {
-    Contract
-} from "https://esm.sh/ethers@6.17.0";
+    configReady,
+    getConfig
+} from "https://josjis.dev/config/config-loader.js";
+
+await configReady;
+
+const APP_CONFIG = getConfig();
+
+if (!APP_CONFIG?.dependencies?.ethers?.source) {
+    throw new Error("Central ethers dependency configuration is unavailable.");
+}
+
+const { Contract } = await import(
+    APP_CONFIG.dependencies.ethers.source
+);
+
+if (typeof Contract !== "function") {
+    throw new Error("Ethers Contract constructor is unavailable.");
+}
 
 import {
     CONFIG,
@@ -19,32 +36,31 @@ import {
     isValidAddress
 } from "./helpers.js";
 
-// RPC providers may enforce strict eth_getLogs range limits.
 const MIN_RPC_LOG_BLOCK_RANGE = 1;
 const MAX_RPC_LOG_BLOCK_RANGE = 100;
-const MAX_SCAN_CONCURRENCY = 1;
 const MAX_SCAN_RETRIES = 2;
+const MAX_POSITION_BATCH_SIZE = 5;
 
 const EVENT_SCAN_CHUNK_SIZE = Math.max(
     MIN_RPC_LOG_BLOCK_RANGE,
     Math.min(
         MAX_RPC_LOG_BLOCK_RANGE,
-        Number(CONFIG.logChunkSize) > 0
-            ? Math.floor(Number(CONFIG.logChunkSize))
-            : MAX_RPC_LOG_BLOCK_RANGE
+        Number(CONFIG.logChunkSize) || MAX_RPC_LOG_BLOCK_RANGE
     )
-);
-
-const DEFAULT_FROM_BLOCK = Number(CONFIG.deploymentBlock);
-
-const EVENT_SCAN_OVERLAP = Math.max(
-    0,
-    Number(CONFIG.eventScanOverlap) || 12
 );
 
 const POSITION_BATCH_SIZE = Math.max(
     1,
-    Math.min(3, Number(CONFIG.positionBatchSize) || 3)
+    Math.min(
+        MAX_POSITION_BATCH_SIZE,
+        Number(CONFIG.positionBatchSize) || 3
+    )
+);
+
+const DEFAULT_FROM_BLOCK = Number(CONFIG.deploymentBlock);
+const EVENT_SCAN_OVERLAP = Math.max(
+    0,
+    Number(CONFIG.eventScanOverlap) || 12
 );
 
 const CACHE_DURATION = Math.max(
@@ -54,7 +70,7 @@ const CACHE_DURATION = Math.max(
 
 const CHAIN_ID = Number(CONFIG.chainId);
 const CACHE_STORAGE_KEY = "josjis_staking_positions";
-const CACHE_SCHEMA_VERSION = 6;
+const CACHE_SCHEMA_VERSION = 7;
 
 if (
     !Number.isSafeInteger(DEFAULT_FROM_BLOCK) ||
@@ -102,6 +118,74 @@ function emitScanProgress(walletAddress, details = {}) {
             error
         );
     }
+}
+
+function getErrorMessage(error) {
+    const messages = [];
+    const visited = new Set();
+
+    function collect(value, depth = 0) {
+        if (
+            value === null ||
+            value === undefined ||
+            depth > 5
+        ) {
+            return;
+        }
+
+        if (typeof value === "string") {
+            if (value.trim()) {
+                messages.push(value.trim());
+            }
+            return;
+        }
+
+        if (typeof value !== "object" || visited.has(value)) {
+            return;
+        }
+
+        visited.add(value);
+
+        for (const field of [
+            "shortMessage",
+            "message",
+            "reason",
+            "responseBody",
+            "body",
+            "error",
+            "info",
+            "cause",
+            "data"
+        ]) {
+            if (value[field] !== undefined) {
+                collect(value[field], depth + 1);
+            }
+        }
+
+        if (value.code !== undefined) {
+            messages.push(String(value.code));
+        }
+    }
+
+    collect(error);
+
+    return Array.from(new Set(messages)).join(" | ");
+}
+
+function isLogRangeLimitError(error) {
+    const message = getErrorMessage(error);
+
+    return /block range exceeds|range.{0,80}(?:limit|exceed|maximum|too large|not supported)|(?:limit|maximum).{0,80}block range|ranges? over \d+ blocks|over \d+ blocks|too many (?:results|logs)|response size (?:exceeded|limit)|configured limit/i.test(
+        message
+    );
+}
+
+function isRetryableScanError(error) {
+    const message = getErrorMessage(error);
+
+    return /timeout|timed out|network|socket|connection|429|rate limit|502|503|504|temporarily unavailable|server error|server response 5\d\d/i.test(
+        message
+    );
 }
 
 function createCacheKey(walletAddress, startBlock) {
@@ -153,7 +237,6 @@ function readPersistentCache(cacheKey) {
         return isValidCacheEntry(cached)
             ? cached
             : null;
-
     } catch (error) {
         console.warn(
             "[Staking Positions] Cache read failed:",
@@ -183,7 +266,6 @@ function writePersistentCache(cacheKey, data) {
             CACHE_STORAGE_KEY,
             JSON.stringify(storage)
         );
-
     } catch (error) {
         console.warn(
             "[Staking Positions] Cache write failed:",
@@ -368,100 +450,6 @@ async function scanStakedEvents(
     });
 }
 
-function getErrorMessage(error) {
-    const messages = [];
-    const visited = new Set();
-
-    function collect(value, depth = 0) {
-        if (
-            value === null ||
-            value === undefined ||
-            depth > 4
-        ) {
-            return;
-        }
-
-        if (typeof value === "string") {
-            if (value.trim()) {
-                messages.push(value.trim());
-            }
-            return;
-        }
-
-        if (typeof value !== "object" || visited.has(value)) {
-            return;
-        }
-
-        visited.add(value);
-
-        const fields = [
-            "shortMessage",
-            "message",
-            "reason",
-            "responseBody",
-            "body",
-            "error",
-            "info",
-            "cause",
-            "data"
-        ];
-
-        for (const field of fields) {
-            if (value[field] !== undefined) {
-                collect(value[field], depth + 1);
-            }
-        }
-
-        if (value.code !== undefined) {
-            messages.push(String(value.code));
-        }
-    }
-
-    collect(error);
-
-    return Array.from(new Set(messages)).join(" | ");
-}
-
-function isLogRangeLimitError(error) {
-    const message = getErrorMessage(error);
-
-    if (!message) {
-        return false;
-    }
-
-    return /(?:block|log)\s*range.{0,100}(?:limit|large|exceed|support|maximum|over)|(?:limit|maximum).{0,100}(?:block|log)\s*range|ranges?\s+over\s+\d+\s+blocks|over\s+\d+\s+blocks|exceeds?\s+(?:the\s+)?configured\s+limit|query\s+returned\s+more\s+than|too\s+many\s+(?:results|logs)|response\s+size\s+(?:exceeded|limit)|maximum\s+block\s+range/i.test(message);
-}
-
-function isRetryableScanError(error) {
-    const message = getErrorMessage(error);
-
-    return /timeout|timed out|network|socket|connection|429|rate limit|502|503|504|temporarily unavailable|server error|server response 5\d\d/i.test(message);
-}
-
-function createBlockRanges(
-    fromBlock,
-    latestBlock,
-    chunkSize
-) {
-    const ranges = [];
-
-    for (
-        let start = fromBlock;
-        start <= latestBlock;
-        start += chunkSize
-    ) {
-        ranges.push({
-            fromBlock: start,
-            toBlock: Math.min(
-                start + chunkSize - 1,
-                latestBlock
-            )
-        });
-    }
-
-    return ranges;
-}
-
 function persistPositionCache(
     cacheKey,
     positionIds,
@@ -500,7 +488,6 @@ async function scanRangeWithRetry(
                 fromBlock,
                 toBlock
             );
-
         } catch (error) {
             if (
                 attempt >= MAX_SCAN_RETRIES ||
@@ -593,13 +580,6 @@ async function scanPositionRange(
                 nextBlock - fromBlock
             );
 
-            const percentage = Math.min(
-                100,
-                Math.floor(
-                    scannedBlocks / totalBlocks * 100
-                )
-            );
-
             emitScanProgress(walletAddress, {
                 status: "scanning",
                 stage: "event-scan",
@@ -608,12 +588,14 @@ async function scanPositionRange(
                 currentBlock: nextBlock,
                 totalBlocks,
                 scannedBlocks,
-                percentage,
+                percentage: Math.min(
+                    100,
+                    Math.floor(scannedBlocks / totalBlocks * 100)
+                ),
                 chunkSize: effectiveChunkSize,
                 positionCount: positionIds.size,
                 elapsedMs: Date.now() - scanStartedAt
             });
-
         } catch (error) {
             if (
                 isLogRangeLimitError(error) &&
@@ -776,7 +758,6 @@ export async function getUserPositionIds(
 
     try {
         return await scanPromise;
-
     } catch (error) {
         emitScanProgress(walletAddress, {
             status: "failed",
@@ -786,7 +767,6 @@ export async function getUserPositionIds(
         });
 
         throw error;
-
     } finally {
         if (
             positionScanPromises.get(cacheKey) === scanPromise
@@ -824,13 +804,12 @@ async function processInBatches(
 
             if (result.status === "fulfilled") {
                 results.push(result.value);
-                continue;
+            } else {
+                errors.push({
+                    item: String(batch[i]),
+                    error: result.reason
+                });
             }
-
-            errors.push({
-                item: String(batch[i]),
-                error: result.reason
-            });
         }
 
         if (typeof onProgress === "function") {
@@ -1006,7 +985,6 @@ export async function getPositionSummary(
 
     let totalStaked = 0n;
     let totalRewards = 0n;
-
     let totalWithdrawn = 0;
     let totalClaimed = 0;
 
