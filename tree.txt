@@ -27,6 +27,8 @@ josjis-staking/
 │   ├── positions.js
 │   ├── staking-actions.js
 │   └── wallet.js
+├── test/
+│   └── staking-test.html
 ├── CNAME
 ├── index.html
 ├── index.js
