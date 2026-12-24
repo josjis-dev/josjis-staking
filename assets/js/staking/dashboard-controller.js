@@ -23,6 +23,8 @@ export function createDashboardController({
     updateDurationInfo,
     renderPositions
 } = {}) {
+    let activeScanListener = null;
+
     function isActiveWallet(address) {
         return Boolean(
             address &&
@@ -114,6 +116,167 @@ export function createDashboardController({
         }
     }
 
+    function removeScanListener() {
+        if (
+            activeScanListener &&
+            typeof window !== "undefined"
+        ) {
+            window.removeEventListener(
+                "josjis:staking-position-scan",
+                activeScanListener
+            );
+        }
+
+        activeScanListener = null;
+    }
+
+    function formatScanProgress(detail = {}) {
+        const stage = detail.stage || "event-scan";
+
+        if (detail.status === "failed") {
+            return detail.message ||
+                "Unable to load staking positions.";
+        }
+
+        if (detail.status === "completed") {
+            if (stage === "cache") {
+                return "Staking positions loaded from cache.";
+            }
+
+            return `Staking positions loaded: ${detail.positionCount ?? 0} position(s).`;
+        }
+
+        if (stage === "initialization") {
+            return "Checking Polygon network...";
+        }
+
+        if (stage === "event-scan") {
+            const percentage = Number.isFinite(detail.percentage)
+                ? Math.max(0, Math.min(100, detail.percentage))
+                : 0;
+
+            const currentBlock = Number(detail.currentBlock);
+            const latestBlock = Number(detail.latestBlock);
+
+            if (
+                Number.isSafeInteger(currentBlock) &&
+                Number.isSafeInteger(latestBlock)
+            ) {
+                return (
+                    `Scanning staking history: ${percentage}% ` +
+                    `(${currentBlock.toLocaleString()} / ${latestBlock.toLocaleString()})`
+                );
+            }
+
+            return "Scanning staking transaction history...";
+        }
+
+        if (stage === "position-ids") {
+            return "Finding your staking positions...";
+        }
+
+        if (stage === "position-details") {
+            const completed = Number(detail.completed) || 0;
+            const total = Number(detail.total) || 0;
+            const percentage = Number.isFinite(detail.percentage)
+                ? detail.percentage
+                : 0;
+
+            return (
+                `Loading position details: ${percentage}% ` +
+                `(${completed}/${total})`
+            );
+        }
+
+        return detail.message ||
+            "Loading staking positions...";
+    }
+
+    function handleScanProgress(
+        event,
+        requestSequence,
+        walletAddress
+    ) {
+        if (
+            !isCurrentDashboardRequest(
+                requestSequence,
+                walletAddress
+            )
+        ) {
+            return;
+        }
+
+        const detail = event?.detail || {};
+
+        if (
+            detail.walletAddress &&
+            detail.walletAddress.toLowerCase() !==
+                walletAddress.toLowerCase()
+        ) {
+            return;
+        }
+
+        const message = formatScanProgress(detail);
+
+        if (detail.status === "failed") {
+            console.error(
+                "[Staking] Position scan failed:",
+                detail.message
+            );
+
+            setMessage(
+                elements.stakingMessage,
+                message,
+                "error"
+            );
+
+            return;
+        }
+
+        if (detail.status === "completed") {
+            setMessage(
+                elements.stakingMessage,
+                message,
+                "success"
+            );
+
+            return;
+        }
+
+        setMessage(
+            elements.stakingMessage,
+            message,
+            "info"
+        );
+    }
+
+    function attachScanListener(
+        requestSequence,
+        walletAddress
+    ) {
+        removeScanListener();
+
+        if (
+            typeof window === "undefined" ||
+            typeof window.addEventListener !== "function"
+        ) {
+            return;
+        }
+
+        activeScanListener = event => {
+            handleScanProgress(
+                event,
+                requestSequence,
+                walletAddress
+            );
+        };
+
+        window.addEventListener(
+            "josjis:staking-position-scan",
+            activeScanListener
+        );
+    }
+
     async function refreshDashboardOverview(
         walletAddress,
         requestSequence
@@ -173,6 +336,11 @@ export function createDashboardController({
         walletAddress,
         requestSequence
     ) {
+        attachScanListener(
+            requestSequence,
+            walletAddress
+        );
+
         try {
             const summary = await loadDashboardPositions(
                 walletAddress
@@ -188,6 +356,12 @@ export function createDashboardController({
             }
 
             updateDashboardPositions(summary);
+
+            setMessage(
+                elements.stakingMessage,
+                `Staking positions loaded: ${summary.totalPositions} position(s).`,
+                "success"
+            );
 
         } catch (error) {
             console.error(
@@ -207,6 +381,9 @@ export function createDashboardController({
                     "error"
                 );
             }
+
+        } finally {
+            removeScanListener();
         }
     }
 
@@ -338,6 +515,8 @@ export function createDashboardController({
                     }
 
                 } finally {
+                    removeScanListener();
+
                     if (
                         isCurrentDashboardRequest(
                             requestSequence,
@@ -380,6 +559,8 @@ export function createDashboardController({
     function clearDashboardUI() {
         control.dashboardRefreshSequence++;
         control.dashboardRefreshPending = false;
+
+        removeScanListener();
 
         state.positions = [];
         state.refreshing = false;
