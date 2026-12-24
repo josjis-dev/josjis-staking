@@ -18,9 +18,6 @@
  * - Extract readable error messages.
  * - Validate basic EVM wallet address syntax.
  *
- * ARCHITECTURE:
- * Token precision is obtained from central configuration.
- * Blockchain operations remain delegated to JosJis Core.
  * ============================================================
  */
 
@@ -63,12 +60,6 @@ const JJS_UNIT = 10n ** BigInt(JJS_DECIMALS);
 // 2. NORMALIZE JJS BASE UNITS
 // ============================================================
 
-/**
- * Converts a token base-unit value into a normalized BigInt.
- *
- * @param {bigint|string|number} value - Token amount in base units.
- * @returns {bigint} Normalized token amount.
- */
 function normalizeJJSAmount(value) {
     if (
         typeof value === "number" &&
@@ -79,27 +70,67 @@ function normalizeJJSAmount(value) {
         );
     }
 
+    if (
+        typeof value !== "bigint" &&
+        typeof value !== "number" &&
+        typeof value !== "string"
+    ) {
+        throw new Error(
+            "Invalid JJS base-unit amount."
+        );
+    }
+
+    if (
+        typeof value === "string" &&
+        !/^-?\d+$/.test(value.trim())
+    ) {
+        throw new Error(
+            "Invalid JJS base-unit amount."
+        );
+    }
+
     return BigInt(value ?? 0);
 }
 
 // ============================================================
-// 3. FORMAT JJS AMOUNT
+// 3. NORMALIZE DISPLAY PRECISION
 // ============================================================
 
-/**
- * Converts JJS base units into a readable decimal string.
- *
- * Includes thousands separators for interface display.
- *
- * @param {bigint|string|number} value - Token amount in base units.
- * @param {number} precision - Maximum displayed decimal places.
- * @returns {string} Formatted JJS amount.
- */
-export function formatJJS(value, precision = 4) {
+function normalizePrecision(
+    precision,
+    fallback = 4
+) {
+    const value = Number(precision);
+
+    if (!Number.isFinite(value)) {
+        return Math.min(
+            JJS_DECIMALS,
+            Math.max(0, fallback)
+        );
+    }
+
+    return Math.max(
+        0,
+        Math.min(
+            JJS_DECIMALS,
+            Math.trunc(value)
+        )
+    );
+}
+
+// ============================================================
+// 4. FORMAT JJS AMOUNT
+// ============================================================
+
+export function formatJJS(
+    value,
+    precision = 4
+) {
     try {
         const amount = normalizeJJSAmount(value);
 
         const negative = amount < 0n;
+
         const absoluteAmount = negative
             ? -amount
             : amount;
@@ -107,12 +138,9 @@ export function formatJJS(value, precision = 4) {
         const whole = absoluteAmount / JJS_UNIT;
         const fraction = absoluteAmount % JJS_UNIT;
 
-        const safePrecision = Math.max(
-            0,
-            Math.min(
-                JJS_DECIMALS,
-                Math.trunc(Number(precision) || 0)
-            )
+        const safePrecision = normalizePrecision(
+            precision,
+            4
         );
 
         const fractionText = fraction
@@ -147,19 +175,9 @@ export function formatJJS(value, precision = 4) {
 }
 
 // ============================================================
-// 4. FORMAT JJS FOR NUMERIC INPUT
+// 5. FORMAT JJS FOR NUMERIC INPUT
 // ============================================================
 
-/**
- * Converts JJS base units into a plain decimal string.
- *
- * Does not include thousands separators.
- * Suitable for HTML input type="number".
- *
- * @param {bigint|string|number} value - Token amount in base units.
- * @param {number} precision - Maximum displayed decimal places.
- * @returns {string} Plain decimal amount.
- */
 export function formatJJSInput(
     value,
     precision = JJS_DECIMALS
@@ -168,6 +186,7 @@ export function formatJJSInput(
         const amount = normalizeJJSAmount(value);
 
         const negative = amount < 0n;
+
         const absoluteAmount = negative
             ? -amount
             : amount;
@@ -175,12 +194,9 @@ export function formatJJSInput(
         const whole = absoluteAmount / JJS_UNIT;
         const fraction = absoluteAmount % JJS_UNIT;
 
-        const safePrecision = Math.max(
-            0,
-            Math.min(
-                JJS_DECIMALS,
-                Math.trunc(Number(precision) || 0)
-            )
+        const safePrecision = normalizePrecision(
+            precision,
+            JJS_DECIMALS
         );
 
         const fractionText = fraction
@@ -212,25 +228,35 @@ export function formatJJSInput(
 }
 
 // ============================================================
-// 5. PARSE JJS AMOUNT
+// 6. PARSE JJS AMOUNT
 // ============================================================
 
-/**
- * Converts a human-readable JJS amount into base units.
- *
- * @param {string|number} value - Human-readable JJS amount.
- * @returns {bigint} Amount in base units.
- * @throws {Error} If the supplied amount is invalid.
- */
 export function parseJJS(value) {
     if (
         typeof value !== "string" &&
         typeof value !== "number"
     ) {
-        throw new Error("Invalid JJS amount.");
+        throw new Error(
+            "Invalid JJS amount."
+        );
+    }
+
+    if (
+        typeof value === "number" &&
+        !Number.isFinite(value)
+    ) {
+        throw new Error(
+            "Invalid JJS amount."
+        );
     }
 
     const amount = String(value).trim();
+
+    if (!amount) {
+        throw new Error(
+            "Enter a valid JJS amount."
+        );
+    }
 
     const fractionPattern = JJS_DECIMALS > 0
         ? `(?:\\.\\d{1,${JJS_DECIMALS}})?`
@@ -251,8 +277,10 @@ export function parseJJS(value) {
 
     const fractionalUnits = JJS_DECIMALS > 0
         ? BigInt(
-            (fraction + "0".repeat(JJS_DECIMALS))
-                .slice(0, JJS_DECIMALS) || "0"
+            (
+                fraction +
+                "0".repeat(JJS_DECIMALS)
+            ).slice(0, JJS_DECIMALS) || "0"
         )
         : 0n;
 
@@ -263,15 +291,9 @@ export function parseJJS(value) {
 }
 
 // ============================================================
-// 6. FORMAT COUNTDOWN
+// 7. FORMAT COUNTDOWN
 // ============================================================
 
-/**
- * Formats the remaining time until a staking position unlocks.
- *
- * @param {number|string|bigint} unlockTime - Unix timestamp.
- * @returns {string} Remaining time or "Unlocked".
- */
 export function formatCountdown(unlockTime) {
     try {
         const unlock = Number(unlockTime);
@@ -340,45 +362,38 @@ export function formatCountdown(unlockTime) {
 }
 
 // ============================================================
-// 7. GET TIME REMAINING
+// 8. GET TIME REMAINING
 // ============================================================
 
-/**
- * Calculates remaining seconds before a position unlocks.
- *
- * @param {number|string|bigint} unlockTime - Unix timestamp.
- * @returns {number} Remaining seconds.
- */
 export function getTimeRemaining(unlockTime) {
-    const unlock = Number(unlockTime);
+    try {
+        const unlock = Number(unlockTime);
 
-    if (
-        !Number.isSafeInteger(unlock) ||
-        unlock < 0
-    ) {
+        if (
+            !Number.isSafeInteger(unlock) ||
+            unlock < 0
+        ) {
+            return 0;
+        }
+
+        const now = Math.floor(
+            Date.now() / 1000
+        );
+
+        return Math.max(
+            0,
+            unlock - now
+        );
+
+    } catch {
         return 0;
     }
-
-    const now = Math.floor(
-        Date.now() / 1000
-    );
-
-    return Math.max(
-        0,
-        unlock - now
-    );
 }
 
 // ============================================================
-// 8. FORMAT DATE
+// 9. FORMAT DATE
 // ============================================================
 
-/**
- * Converts a Unix timestamp into a readable local date.
- *
- * @param {number|string|bigint} timestamp - Unix timestamp.
- * @returns {string} Formatted date or "--".
- */
 export function formatDate(timestamp) {
     try {
         const unixTimestamp = Number(timestamp);
@@ -417,17 +432,9 @@ export function formatDate(timestamp) {
 }
 
 // ============================================================
-// 9. SHORTEN WALLET ADDRESS
+// 10. SHORTEN WALLET ADDRESS
 // ============================================================
 
-/**
- * Shortens an EVM wallet address for interface display.
- *
- * @param {string} address - Wallet address.
- * @param {number} start - Retained characters after 0x.
- * @param {number} end - Retained trailing characters.
- * @returns {string} Shortened address.
- */
 export function shortenAddress(
     address,
     start = 6,
@@ -464,55 +471,92 @@ export function shortenAddress(
 }
 
 // ============================================================
-// 10. GET ERROR MESSAGE
+// 11. GET ERROR MESSAGE
 // ============================================================
 
-/**
- * Extracts a readable message from common JavaScript errors.
- *
- * @param {Error|object|string|null|undefined} error - Error value.
- * @returns {string} Readable error message.
- */
 export function getErrorMessage(error) {
     if (!error) {
         return "Unknown error.";
     }
 
     if (typeof error === "string") {
-        return error;
+        return error.trim() || "Unknown error.";
     }
 
-    const candidates = [
-        error.shortMessage,
-        error.reason,
-        error.info?.error?.message,
-        error.data?.message,
-        error.error?.message,
-        error.message
-    ];
+    const visited = new Set();
 
-    for (const message of candidates) {
+    function findMessage(value, depth = 0) {
         if (
-            typeof message === "string" &&
-            message.trim()
+            value === null ||
+            value === undefined ||
+            depth > 5
         ) {
-            return message.trim();
+            return null;
         }
+
+        if (typeof value === "string") {
+            return value.trim() || null;
+        }
+
+        if (typeof value !== "object") {
+            return null;
+        }
+
+        if (visited.has(value)) {
+            return null;
+        }
+
+        visited.add(value);
+
+        const preferredFields = [
+            "shortMessage",
+            "reason",
+            "message"
+        ];
+
+        for (const field of preferredFields) {
+            const candidate = value[field];
+
+            if (
+                typeof candidate === "string" &&
+                candidate.trim()
+            ) {
+                return candidate.trim();
+            }
+        }
+
+        const nestedFields = [
+            "error",
+            "info",
+            "data",
+            "cause",
+            "response"
+        ];
+
+        for (const field of nestedFields) {
+            const message = findMessage(
+                value[field],
+                depth + 1
+            );
+
+            if (message) {
+                return message;
+            }
+        }
+
+        return null;
     }
 
-    return String(error);
+    return (
+        findMessage(error) ||
+        "An unexpected error occurred."
+    );
 }
 
 // ============================================================
-// 11. VALIDATE WALLET ADDRESS
+// 12. VALIDATE WALLET ADDRESS
 // ============================================================
 
-/**
- * Validates the basic EVM wallet address format.
- *
- * @param {string} address - Address to validate.
- * @returns {boolean} True when the format is valid.
- */
 export function isValidAddress(address) {
     return (
         typeof address === "string" &&
@@ -521,15 +565,9 @@ export function isValidAddress(address) {
 }
 
 // ============================================================
-// 12. FORMAT TRANSACTION HASH
+// 13. FORMAT TRANSACTION HASH
 // ============================================================
 
-/**
- * Shortens a valid 32-byte transaction hash.
- *
- * @param {string} hash - Transaction hash.
- * @returns {string} Shortened hash.
- */
 export function shortenHash(hash) {
     if (
         typeof hash !== "string" ||
