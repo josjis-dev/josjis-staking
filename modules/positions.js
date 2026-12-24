@@ -19,21 +19,19 @@ import {
     isValidAddress
 } from "./helpers.js";
 
-const MIN_RPC_LOG_BLOCK_RANGE = 100;
-const MAX_CONFIGURED_LOG_BLOCK_RANGE = 10000;
-const MAX_SCAN_CONCURRENCY = 4;
+// RPC providers may enforce strict eth_getLogs range limits.
+const MIN_RPC_LOG_BLOCK_RANGE = 1;
+const MAX_RPC_LOG_BLOCK_RANGE = 100;
+const MAX_SCAN_CONCURRENCY = 1;
 const MAX_SCAN_RETRIES = 2;
-
-const CONFIGURED_EVENT_SCAN_CHUNK_SIZE = Number(CONFIG.logChunkSize);
 
 const EVENT_SCAN_CHUNK_SIZE = Math.max(
     MIN_RPC_LOG_BLOCK_RANGE,
     Math.min(
-        MAX_CONFIGURED_LOG_BLOCK_RANGE,
-        Number.isSafeInteger(CONFIGURED_EVENT_SCAN_CHUNK_SIZE) &&
-        CONFIGURED_EVENT_SCAN_CHUNK_SIZE > 0
-            ? CONFIGURED_EVENT_SCAN_CHUNK_SIZE
-            : MIN_RPC_LOG_BLOCK_RANGE
+        MAX_RPC_LOG_BLOCK_RANGE,
+        Number(CONFIG.logChunkSize) > 0
+            ? Math.floor(Number(CONFIG.logChunkSize))
+            : MAX_RPC_LOG_BLOCK_RANGE
     )
 );
 
@@ -44,22 +42,9 @@ const EVENT_SCAN_OVERLAP = Math.max(
     Number(CONFIG.eventScanOverlap) || 12
 );
 
-const CONFIGURED_SCAN_CONCURRENCY = Number(CONFIG.eventScanConcurrency);
-
-const EVENT_SCAN_CONCURRENCY = Math.min(
-    MAX_SCAN_CONCURRENCY,
-    Math.max(
-        1,
-        Number.isSafeInteger(CONFIGURED_SCAN_CONCURRENCY) &&
-        CONFIGURED_SCAN_CONCURRENCY > 0
-            ? CONFIGURED_SCAN_CONCURRENCY
-            : 2
-    )
-);
-
 const POSITION_BATCH_SIZE = Math.max(
     1,
-    Math.min(5, Number(CONFIG.positionBatchSize) || 5)
+    Math.min(3, Number(CONFIG.positionBatchSize) || 3)
 );
 
 const CACHE_DURATION = Math.max(
@@ -69,7 +54,7 @@ const CACHE_DURATION = Math.max(
 
 const CHAIN_ID = Number(CONFIG.chainId);
 const CACHE_STORAGE_KEY = "josjis_staking_positions";
-const CACHE_SCHEMA_VERSION = 5;
+const CACHE_SCHEMA_VERSION = 6;
 
 if (
     !Number.isSafeInteger(DEFAULT_FROM_BLOCK) ||
@@ -326,29 +311,21 @@ export function formatPosition(position) {
     return {
         id: position.id.toString(),
         user: position.user,
-
         amount: position.amount,
         reward: position.reward,
-
         amountFormatted: formatJJS(position.amount),
         rewardFormatted: formatJJS(position.reward),
-
         unlockTime: position.unlockTime,
         unlockDate: formatDate(position.unlockTime),
-
         principalWithdrawn: position.principalWithdrawn,
         rewardClaimed: position.rewardClaimed,
-
         unlocked,
-
         countdown: unlocked
             ? "Unlocked"
             : formatCountdown(position.unlockTime),
-
         canWithdraw:
             unlocked &&
             !position.principalWithdrawn,
-
         canClaim:
             !position.rewardClaimed &&
             position.reward > 0n
@@ -360,12 +337,14 @@ async function scanStakedEvents(
     fromBlock,
     toBlock
 ) {
+    const rangeSize = toBlock - fromBlock + 1;
+
     if (
-        toBlock < fromBlock ||
-        toBlock - fromBlock + 1 > EVENT_SCAN_CHUNK_SIZE
+        rangeSize < 1 ||
+        rangeSize > MAX_RPC_LOG_BLOCK_RANGE
     ) {
         throw new Error(
-            `Invalid RPC log range: ${fromBlock}-${toBlock}.`
+            `Invalid RPC log range: ${fromBlock}-${toBlock}. Maximum allowed range is ${MAX_RPC_LOG_BLOCK_RANGE} blocks.`
         );
     }
 
@@ -390,27 +369,37 @@ async function scanStakedEvents(
 }
 
 function getErrorMessage(error) {
-    return [
+    const values = [
         error?.shortMessage,
         error?.message,
         error?.info?.error?.message,
         error?.info?.responseBody,
-        error?.cause?.message
-    ]
+        error?.error?.message,
+        error?.cause?.message,
+        error?.cause?.info?.error?.message,
+        error?.cause?.info?.responseBody
+    ];
+
+    return values
         .filter(Boolean)
+        .map(value =>
+            typeof value === "string"
+                ? value
+                : JSON.stringify(value)
+        )
         .join(" ");
 }
 
 function isLogRangeLimitError(error) {
     const message = getErrorMessage(error);
 
-    return /block range|range.{0,50}(limit|large|exceed)|too many (results|logs)|query returned more|response size|limit exceeded|eth_getlogs|server response 400|invalid params|more than .* results/i.test(message);
+    return /block range|range.{0,80}(limit|large|exceed|support)|exceeds configured limit|over 100 blocks|too many (results|logs)|query returned more|response size|limit exceeded|eth_getlogs|invalid params|more than .* results/i.test(message);
 }
 
 function isRetryableScanError(error) {
     const message = getErrorMessage(error);
 
-    return /timeout|timed out|network|socket|connection|429|rate limit|502|503|504|temporarily unavailable|server error/i.test(message);
+    return /timeout|timed out|network|socket|connection|429|rate limit|502|503|504|temporarily unavailable|server error|server response 5\d\d/i.test(message);
 }
 
 function createBlockRanges(
@@ -475,6 +464,7 @@ async function scanRangeWithRetry(
                 fromBlock,
                 toBlock
             );
+
         } catch (error) {
             if (
                 attempt >= MAX_SCAN_RETRIES ||
@@ -486,10 +476,10 @@ async function scanRangeWithRetry(
 
             attempt++;
 
-            const delay = attempt * 1000;
+            const delay = attempt * 1500;
 
             console.warn(
-                `[Staking Positions] Retrying block range ${fromBlock}-${toBlock}. Attempt ${attempt}.`
+                `[Staking Positions] Retrying range ${fromBlock}-${toBlock}. Attempt ${attempt}.`
             );
 
             await new Promise(resolve =>
@@ -530,88 +520,19 @@ async function scanPositionRange(
     });
 
     while (nextBlock <= latestBlock) {
-        const ranges = createBlockRanges(
-            nextBlock,
-            latestBlock,
-            effectiveChunkSize
+        const toBlock = Math.min(
+            nextBlock + effectiveChunkSize - 1,
+            latestBlock
         );
 
-        const batch = ranges.slice(
-            0,
-            EVENT_SCAN_CONCURRENCY
-        );
-
-        const results = await Promise.allSettled(
-            batch.map(range =>
-                scanRangeWithRetry(
-                    walletAddress,
-                    range.fromBlock,
-                    range.toBlock
-                )
-            )
-        );
-
-        const failedRanges = [];
-
-        for (let i = 0; i < results.length; i++) {
-            if (results[i].status === "rejected") {
-                failedRanges.push({
-                    range: batch[i],
-                    error: results[i].reason
-                });
-            }
-        }
-
-        if (failedRanges.length > 0) {
-            const canReduceRange = (
-                effectiveChunkSize > MIN_RPC_LOG_BLOCK_RANGE &&
-                failedRanges.every(item =>
-                    isLogRangeLimitError(item.error)
-                )
+        try {
+            const events = await scanRangeWithRetry(
+                walletAddress,
+                nextBlock,
+                toBlock
             );
 
-            if (canReduceRange) {
-                const previousChunkSize = effectiveChunkSize;
-
-                effectiveChunkSize = Math.max(
-                    MIN_RPC_LOG_BLOCK_RANGE,
-                    Math.floor(effectiveChunkSize / 2)
-                );
-
-                console.warn(
-                    `[Staking Positions] RPC log range reduced from ${previousChunkSize} to ${effectiveChunkSize} blocks.`
-                );
-
-                emitScanProgress(walletAddress, {
-                    status: "scanning",
-                    stage: "event-scan",
-                    currentBlock: nextBlock,
-                    latestBlock,
-                    chunkSize: effectiveChunkSize,
-                    positionCount: positionIds.size,
-                    message: "Adjusting RPC block range."
-                });
-
-                continue;
-            }
-
-            const details = failedRanges.map(item => {
-                const message =
-                    getErrorMessage(item.error) ||
-                    String(item.error);
-
-                return (
-                    `${item.range.fromBlock}-${item.range.toBlock}: ${message}`
-                );
-            });
-
-            throw new Error(
-                `Failed to scan ${failedRanges.length} RPC block range(s). ${details.join(" | ")}`
-            );
-        }
-
-        for (const result of results) {
-            for (const event of result.value) {
+            for (const event of events) {
                 const positionId =
                     event.args?.id ??
                     event.args?.[0];
@@ -622,41 +543,75 @@ async function scanPositionRange(
                     );
                 }
             }
+
+            nextBlock = toBlock + 1;
+
+            persistPositionCache(
+                cacheKey,
+                positionIds,
+                nextBlock - 1
+            );
+
+            const scannedBlocks = Math.min(
+                totalBlocks,
+                nextBlock - fromBlock
+            );
+
+            const percentage = Math.min(
+                100,
+                Math.floor(
+                    scannedBlocks / totalBlocks * 100
+                )
+            );
+
+            emitScanProgress(walletAddress, {
+                status: "scanning",
+                stage: "event-scan",
+                fromBlock,
+                latestBlock,
+                currentBlock: nextBlock,
+                totalBlocks,
+                scannedBlocks,
+                percentage,
+                chunkSize: effectiveChunkSize,
+                positionCount: positionIds.size,
+                elapsedMs: Date.now() - scanStartedAt
+            });
+
+        } catch (error) {
+            if (
+                isLogRangeLimitError(error) &&
+                effectiveChunkSize > MIN_RPC_LOG_BLOCK_RANGE
+            ) {
+                const previousChunkSize = effectiveChunkSize;
+
+                effectiveChunkSize = Math.max(
+                    MIN_RPC_LOG_BLOCK_RANGE,
+                    Math.floor(effectiveChunkSize / 2)
+                );
+
+                console.warn(
+                    `[Staking Positions] RPC range reduced from ${previousChunkSize} to ${effectiveChunkSize} blocks.`,
+                    error
+                );
+
+                emitScanProgress(walletAddress, {
+                    status: "scanning",
+                    stage: "event-scan",
+                    currentBlock: nextBlock,
+                    latestBlock,
+                    chunkSize: effectiveChunkSize,
+                    positionCount: positionIds.size,
+                    message: `Reducing RPC range to ${effectiveChunkSize} blocks.`
+                });
+
+                continue;
+            }
+
+            throw new Error(
+                `Failed to scan block range ${nextBlock}-${toBlock}. ${getErrorMessage(error) || String(error)}`
+            );
         }
-
-        nextBlock = batch[batch.length - 1].toBlock + 1;
-
-        const scannedBlocks = Math.min(
-            totalBlocks,
-            nextBlock - fromBlock
-        );
-
-        persistPositionCache(
-            cacheKey,
-            positionIds,
-            nextBlock - 1
-        );
-
-        const percentage = Math.min(
-            100,
-            Math.floor(
-                scannedBlocks / totalBlocks * 100
-            )
-        );
-
-        emitScanProgress(walletAddress, {
-            status: "scanning",
-            stage: "event-scan",
-            fromBlock,
-            latestBlock,
-            currentBlock: nextBlock,
-            totalBlocks,
-            scannedBlocks,
-            percentage,
-            chunkSize: effectiveChunkSize,
-            positionCount: positionIds.size,
-            elapsedMs: Date.now() - scanStartedAt
-        });
     }
 }
 
@@ -785,14 +740,17 @@ export async function getUserPositionIds(
 
     try {
         return await scanPromise;
+
     } catch (error) {
         emitScanProgress(walletAddress, {
             status: "failed",
             stage: "event-scan",
-            message: getErrorMessage(error) || "Position event scan failed."
+            message: getErrorMessage(error) ||
+                "Position event scan failed."
         });
 
         throw error;
+
     } finally {
         if (
             positionScanPromises.get(cacheKey) === scanPromise
@@ -1032,16 +990,12 @@ export async function getPositionSummary(
 
     return {
         totalPositions: positions.length,
-
         totalStaked,
         totalRewards,
-
         totalWithdrawn,
         totalClaimed,
-
         totalStakedFormatted: formatJJS(totalStaked),
         totalRewardsFormatted: formatJJS(totalRewards),
-
         positions
     };
 }
