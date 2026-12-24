@@ -39,7 +39,8 @@ await configReady;
 const APP_CONFIG = getConfig();
 
 if (
-    !APP_CONFIG?.dependencies?.ethers?.source
+    typeof APP_CONFIG?.dependencies?.ethers?.source !== "string" ||
+    !APP_CONFIG.dependencies.ethers.source.trim()
 ) {
     throw new Error(
         "Central ethers dependency configuration is unavailable."
@@ -47,7 +48,7 @@ if (
 }
 
 // ============================================================
-// 2. LOAD ETHERS FROM CENTRAL DEPENDENCIES
+// 2. LOAD ETHERS
 // ============================================================
 
 const { Contract } = await import(
@@ -61,7 +62,7 @@ if (typeof Contract !== "function") {
 }
 
 // ============================================================
-// 3. IMPORT JOSJIS CORE PUBLIC API
+// 3. IMPORT JOSJIS CORE
 // ============================================================
 
 import {
@@ -109,7 +110,7 @@ validateContractAddress(
 );
 
 if (
-    !Number.isInteger(Number(CONFIG.chainId)) ||
+    !Number.isSafeInteger(Number(CONFIG.chainId)) ||
     Number(CONFIG.chainId) <= 0
 ) {
     throw new Error(
@@ -127,22 +128,64 @@ if (
 }
 
 // ============================================================
-// 6. ERROR HANDLER
+// 6. ERROR HANDLING
 // ============================================================
 
 function getRpcErrorMessage(error) {
-    if (typeof error === "string") {
-        return error;
+    const messages = [];
+    const visited = new Set();
+
+    function collect(value, depth = 0) {
+        if (
+            value === null ||
+            value === undefined ||
+            depth > 5
+        ) {
+            return;
+        }
+
+        if (typeof value === "string") {
+            if (value.trim()) {
+                messages.push(value.trim());
+            }
+
+            return;
+        }
+
+        if (
+            typeof value !== "object" ||
+            visited.has(value)
+        ) {
+            return;
+        }
+
+        visited.add(value);
+
+        for (const field of [
+            "shortMessage",
+            "message",
+            "reason",
+            "responseBody",
+            "body",
+            "error",
+            "info",
+            "cause",
+            "data"
+        ]) {
+            if (value[field] !== undefined) {
+                collect(value[field], depth + 1);
+            }
+        }
+
+        if (value.code !== undefined) {
+            messages.push(String(value.code));
+        }
     }
 
-    return (
-        error?.info?.error?.message ||
-        error?.error?.message ||
-        error?.shortMessage ||
-        error?.reason ||
-        error?.message ||
-        "Unknown RPC error."
-    );
+    collect(error);
+
+    return Array.from(new Set(messages)).join(" | ") ||
+        "Unknown RPC error.";
 }
 
 async function readWithLabel(label, callback) {
@@ -150,13 +193,16 @@ async function readWithLabel(label, callback) {
         return await callback();
 
     } catch (error) {
+        const message = getRpcErrorMessage(error);
+
         console.error(
             `[Contracts] ${label} failed:`,
             error
         );
 
         throw new Error(
-            `${label}: ${getRpcErrorMessage(error)}`
+            `${label}: ${message}`,
+            { cause: error }
         );
     }
 }
@@ -189,6 +235,13 @@ function validatePositiveInteger(value, label) {
             throw new Error("Unsafe integer.");
         }
 
+        if (
+            typeof value === "string" &&
+            !/^\d+$/.test(value)
+        ) {
+            throw new Error("Invalid integer string.");
+        }
+
         result = BigInt(value);
 
     } catch {
@@ -206,8 +259,37 @@ function validatePositiveInteger(value, label) {
     return result;
 }
 
+function validateBigIntResult(value, label) {
+    let result;
+
+    try {
+        result = BigInt(value);
+    } catch {
+        throw new Error(
+            `Invalid ${label} response.`
+        );
+    }
+
+    if (result < 0n) {
+        throw new Error(
+            `Invalid ${label} response.`
+        );
+    }
+
+    return result;
+}
+
 function extractRawAmount(result) {
-    const raw = result?.raw;
+    if (
+        !result ||
+        typeof result !== "object"
+    ) {
+        throw new Error(
+            "Core Token Manager returned an invalid token response."
+        );
+    }
+
+    const raw = result.raw;
 
     if (
         typeof raw !== "bigint" &&
@@ -236,18 +318,13 @@ function extractRawAmount(result) {
 export function getRpcProvider() {
     const provider = RPC.getProvider();
 
-    if (!provider) {
-        throw new Error(
-            "JosJis Core RPC provider is unavailable."
-        );
-    }
-
     if (
+        !provider ||
         typeof provider.getNetwork !== "function" ||
         typeof provider.getCode !== "function"
     ) {
         throw new Error(
-            "Invalid Core RPC provider."
+            "JosJis Core RPC provider is unavailable or invalid."
         );
     }
 
@@ -259,14 +336,23 @@ export function getRpcProvider() {
 // ============================================================
 
 async function assertConfiguredNetwork(provider) {
+    if (
+        !provider ||
+        typeof provider.getNetwork !== "function"
+    ) {
+        throw new Error(
+            "Invalid RPC provider."
+        );
+    }
+
     const network = await provider.getNetwork();
 
     if (
-        Number(network.chainId) !==
-        Number(CONFIG.chainId)
+        !network ||
+        Number(network.chainId) !== Number(CONFIG.chainId)
     ) {
         throw new Error(
-            "RPC provider is not connected to the configured network."
+            `RPC provider is not connected to ${CONFIG.networkName}.`
         );
     }
 
@@ -313,6 +399,12 @@ export function getReadContracts() {
  * Executes a staking contract read through Core RPC Manager.
  */
 async function readStaking(callback) {
+    if (typeof callback !== "function") {
+        throw new TypeError(
+            "A staking read callback is required."
+        );
+    }
+
     return RPC.rpcRequest(async provider => {
         await assertConfiguredNetwork(provider);
 
@@ -382,6 +474,7 @@ export async function validateStakingContract() {
                 ]);
 
                 if (
+                    typeof stakingTokenAddress !== "string" ||
                     stakingTokenAddress.toLowerCase() !==
                     CONFIG.tokenAddress.toLowerCase()
                 ) {
@@ -390,10 +483,21 @@ export async function validateStakingContract() {
                     );
                 }
 
+                if (typeof paused !== "boolean") {
+                    throw new Error(
+                        "Invalid staking pause status."
+                    );
+                }
+
+                const validatedRewards = validateBigIntResult(
+                    availableRewards,
+                    "available rewards"
+                );
+
                 return {
                     chainId: Number(network.chainId),
                     paused,
-                    availableRewards,
+                    availableRewards: validatedRewards,
                     stakingTokenAddress,
                     tokenAddress: CONFIG.tokenAddress
                 };
@@ -440,12 +544,30 @@ export async function getStakingStatus() {
                 stakingContract.nextPositionId()
             ]);
 
+            if (typeof paused !== "boolean") {
+                throw new Error(
+                    "Invalid staking pause status."
+                );
+            }
+
             return {
                 paused,
-                availableRewards,
-                totalStaked,
-                totalReservedRewards,
-                nextPositionId
+                availableRewards: validateBigIntResult(
+                    availableRewards,
+                    "available rewards"
+                ),
+                totalStaked: validateBigIntResult(
+                    totalStaked,
+                    "total staked"
+                ),
+                totalReservedRewards: validateBigIntResult(
+                    totalReservedRewards,
+                    "reserved rewards"
+                ),
+                nextPositionId: validateBigIntResult(
+                    nextPositionId,
+                    "next position ID"
+                )
             };
         })
     );
@@ -470,8 +592,22 @@ export async function getDurationConfig(duration) {
         )
     );
 
+    if (
+        !result ||
+        typeof result !== "object" ||
+        result.rewardBps === undefined ||
+        typeof result.enabled !== "boolean"
+    ) {
+        throw new Error(
+            "Invalid staking duration configuration response."
+        );
+    }
+
     return {
-        rewardBps: result.rewardBps,
+        rewardBps: validateBigIntResult(
+            result.rewardBps,
+            "duration reward BPS"
+        ),
         enabled: result.enabled
     };
 }
@@ -495,13 +631,36 @@ export async function getPosition(positionId) {
         )
     );
 
+    if (
+        !position ||
+        typeof position !== "object" ||
+        typeof position.user !== "string"
+    ) {
+        throw new Error(
+            "Invalid staking position response."
+        );
+    }
+
     return {
         user: position.user,
-        amount: position.amount,
-        reward: position.reward,
-        unlockTime: position.unlockTime,
-        principalWithdrawn: position.principalWithdrawn,
-        rewardClaimed: position.rewardClaimed
+        amount: validateBigIntResult(
+            position.amount,
+            "position amount"
+        ),
+        reward: validateBigIntResult(
+            position.reward,
+            "position reward"
+        ),
+        unlockTime: validateBigIntResult(
+            position.unlockTime,
+            "position unlock time"
+        ),
+        principalWithdrawn: Boolean(
+            position.principalWithdrawn
+        ),
+        rewardClaimed: Boolean(
+            position.rewardClaimed
+        )
     };
 }
 
