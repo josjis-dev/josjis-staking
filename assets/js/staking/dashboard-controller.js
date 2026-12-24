@@ -61,30 +61,56 @@ export function createDashboardController({
         updateActionButtons();
     }
 
+    function getActivePositionCount(positions) {
+        if (!Array.isArray(positions)) {
+            return 0;
+        }
+
+        return positions.filter(position =>
+            position &&
+            (
+                !position.principalWithdrawn ||
+                !position.rewardClaimed
+            )
+        ).length;
+    }
+
     function updateDashboardPositions(summary = {}) {
-        state.positions = Array.isArray(summary.positions)
-            ? summary.positions
-            : [];
+        if (
+            !summary ||
+            typeof summary !== "object" ||
+            !Array.isArray(summary.positions)
+        ) {
+            throw new Error(
+                "Invalid dashboard positions response."
+            );
+        }
+
+        const positions = summary.positions;
+
+        state.positions = positions;
 
         if (elements.totalStaked) {
             elements.totalStaked.textContent =
-                summary.totalStakedFormatted ||
-                formatJJS(summary.totalStaked ?? 0n);
+                typeof summary.totalStakedFormatted === "string"
+                    ? summary.totalStakedFormatted
+                    : formatJJS(summary.totalStaked ?? 0n);
         }
 
         if (elements.activePositions) {
             elements.activePositions.textContent =
-                String(summary.totalPositions ?? 0);
+                String(getActivePositionCount(positions));
         }
 
         if (elements.pendingRewards) {
             elements.pendingRewards.textContent =
-                summary.totalRewardsFormatted ||
-                formatJJS(summary.totalRewards ?? 0n);
+                typeof summary.totalRewardsFormatted === "string"
+                    ? summary.totalRewardsFormatted
+                    : formatJJS(summary.totalRewards ?? 0n);
         }
 
         if (typeof renderPositions === "function") {
-            renderPositions(state.positions);
+            renderPositions(positions);
         }
     }
 
@@ -124,7 +150,7 @@ export function createDashboardController({
 
         } catch (error) {
             console.error(
-                "Dashboard overview error:",
+                "[Staking] Dashboard overview error:",
                 error
             );
 
@@ -165,7 +191,7 @@ export function createDashboardController({
 
         } catch (error) {
             console.error(
-                "Dashboard positions error:",
+                "[Staking] Dashboard positions error:",
                 error
             );
 
@@ -221,7 +247,14 @@ export function createDashboardController({
         }
 
         if (typeof updateDurationInfo === "function") {
-            await updateDurationInfo();
+            try {
+                await updateDurationInfo();
+            } catch (error) {
+                console.error(
+                    "[Staking] Duration information update failed:",
+                    error
+                );
+            }
         }
 
         if (
@@ -287,7 +320,7 @@ export function createDashboardController({
 
                 } catch (error) {
                     console.error(
-                        "Dashboard refresh error:",
+                        "[Staking] Dashboard refresh error:",
                         error
                     );
 
