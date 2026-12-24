@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0c0914">
     <title>Staking Diagnostics | JosJis</title>
-
     <style>
         :root {
             color-scheme: dark;
@@ -13,41 +13,19 @@
             background: #0c0914;
             color: #f4f0fa;
         }
-
         * { box-sizing: border-box; }
-
-        body {
-            margin: 0;
-            padding: 24px 16px;
-        }
-
-        main {
-            width: 100%;
-            max-width: 900px;
-            margin: 0 auto;
-        }
-
+        body { margin: 0; padding: 24px 16px; }
+        main { width: 100%; max-width: 900px; margin: 0 auto; }
         .header { margin-bottom: 24px; }
-
         .label {
             color: #a78bfa;
             font-size: 12px;
             font-weight: 700;
             letter-spacing: 1.5px;
         }
-
-        h1 {
-            margin: 10px 0;
-            font-size: 30px;
-        }
-
+        h1 { margin: 10px 0; font-size: 30px; }
         h2 { font-size: 19px; }
-
-        .muted {
-            color: #a9a1b7;
-            line-height: 1.6;
-        }
-
+        .muted { color: #a9a1b7; line-height: 1.6; }
         .panel {
             padding: 20px;
             margin-bottom: 18px;
@@ -55,14 +33,12 @@
             border-radius: 14px;
             background: #171220;
         }
-
         .actions {
             display: flex;
             flex-wrap: wrap;
             gap: 10px;
             margin-top: 18px;
         }
-
         button {
             min-height: 44px;
             padding: 10px 18px;
@@ -73,17 +49,11 @@
             font-weight: 700;
             cursor: pointer;
         }
-
         button.secondary {
             border: 1px solid #514464;
             background: #241c31;
         }
-
-        button:disabled {
-            opacity: .45;
-            cursor: not-allowed;
-        }
-
+        button:disabled { opacity: .45; cursor: not-allowed; }
         .result {
             display: flex;
             justify-content: space-between;
@@ -92,10 +62,8 @@
             padding: 13px 0;
             border-bottom: 1px solid #30283e;
         }
-
         .result:last-child { border-bottom: 0; }
         .result-name { font-weight: 700; }
-
         .result-detail {
             margin-top: 5px;
             color: #a9a1b7;
@@ -103,30 +71,21 @@
             line-height: 1.5;
             overflow-wrap: anywhere;
         }
-
-        .status {
-            flex-shrink: 0;
-            font-size: 12px;
-            font-weight: 700;
-        }
-
+        .status { flex-shrink: 0; font-size: 12px; font-weight: 700; }
         .pass { color: #4ade80; }
         .fail { color: #fb7185; }
         .warning { color: #fbbf24; }
-
         .summary {
             display: flex;
             flex-wrap: wrap;
             gap: 18px;
             margin-top: 16px;
         }
-
         .summary strong {
             display: block;
             margin-top: 5px;
             font-size: 24px;
         }
-
         pre {
             max-height: 500px;
             overflow: auto;
@@ -139,14 +98,12 @@
             white-space: pre-wrap;
             overflow-wrap: anywhere;
         }
-
         #message {
             min-height: 20px;
             margin-top: 12px;
             color: #a9a1b7;
             font-size: 13px;
         }
-
         @media (max-width: 500px) {
             h1 { font-size: 25px; }
             .panel { padding: 16px; }
@@ -154,7 +111,6 @@
         }
     </style>
 </head>
-
 <body>
 <main>
     <header class="header">
@@ -168,29 +124,23 @@
     <section class="panel">
         <h2>Test Controls</h2>
         <p class="muted">
-            Checks configuration, blockchain RPC, contracts and connected wallet.
-            No transactions or wallet signatures are requested.
+            Checks configuration, blockchain RPC, contracts, wallet,
+            and staking positions. No transactions or signatures are requested.
         </p>
-
         <div class="actions">
             <button id="runBtn" type="button">Run Diagnostics</button>
             <button id="copyBtn" class="secondary" type="button" disabled>
                 Copy Report
             </button>
         </div>
-
-        <p id="message" aria-live="polite">
-            Ready to run diagnostics.
-        </p>
+        <p id="message" aria-live="polite">Ready to run diagnostics.</p>
     </section>
 
     <section class="panel">
         <h2>Test Results</h2>
-
         <div id="results">
             <p class="muted">No tests have been executed.</p>
         </div>
-
         <div class="summary">
             <div>
                 <span class="muted">PASS</span>
@@ -210,7 +160,6 @@
     <section class="panel">
         <h2>Diagnostic Output</h2>
         <pre id="output">Waiting for diagnostics...</pre>
-
         <div class="actions">
             <button id="copyOutputBtn" class="secondary" type="button" disabled>
                 Copy Output
@@ -225,8 +174,8 @@
             stake, withdraw, claim rewards, or change wallet settings.
         </p>
         <p class="muted">
-            Wallet tests run only when a wallet is already connected.
-            A disconnected wallet is reported as WARNING, not as a contract failure.
+            Wallet and position tests run only when a wallet is already connected.
+            A disconnected wallet is reported as WARNING.
         </p>
     </section>
 </main>
@@ -246,7 +195,7 @@
 
     const report = {
         application: "josjis-staking",
-        diagnosticVersion: "2.1.1",
+        diagnosticVersion: "2.2.0",
         startedAt: null,
         completedAt: null,
         durationMs: null,
@@ -262,14 +211,13 @@
     };
 
     const TEST_TIMEOUT = 20000;
+    const POSITION_TEST_TIMEOUT = 180000;
     let running = false;
 
     function serializeError(error) {
         return {
             name: error?.name || "Error",
-            message: error?.shortMessage ||
-                error?.message ||
-                String(error),
+            message: error?.shortMessage || error?.message || String(error),
             code: error?.code ?? null,
             reason: error?.reason ?? null,
             action: error?.action ?? null,
@@ -286,51 +234,34 @@
             details.info
         ].filter(Boolean).join(" ").toLowerCase();
 
-        if (
-            message.includes("could not coalesce error") ||
-            message.includes("coalesce")
-        ) return "ETHERS_COALESCE_ERROR";
-
-        if (
-            message.includes("user rejected") ||
-            message.includes("user denied")
-        ) return "USER_REJECTED";
-
-        if (
-            message.includes("network") ||
-            message.includes("chain")
-        ) return "NETWORK_ERROR";
-
-        if (
-            message.includes("timeout") ||
-            message.includes("timed out")
-        ) return "TIMEOUT";
-
-        if (
-            message.includes("insufficient funds") ||
-            message.includes("balance")
-        ) return "BALANCE_ERROR";
-
-        if (
-            message.includes("execution reverted") ||
-            message.includes("revert")
-        ) return "CONTRACT_REVERT";
-
+        if (message.includes("coalesce")) return "ETHERS_COALESCE_ERROR";
+        if (message.includes("user rejected") || message.includes("user denied")) {
+            return "USER_REJECTED";
+        }
+        if (message.includes("network") || message.includes("chain")) {
+            return "NETWORK_ERROR";
+        }
+        if (message.includes("timeout") || message.includes("timed out")) {
+            return "TIMEOUT";
+        }
+        if (message.includes("insufficient funds") || message.includes("balance")) {
+            return "BALANCE_ERROR";
+        }
+        if (message.includes("execution reverted") || message.includes("revert")) {
+            return "CONTRACT_REVERT";
+        }
         if (
             message.includes("rpc") ||
             message.includes("provider") ||
             message.includes("request failed")
-        ) return "RPC_PROVIDER_ERROR";
-
+        ) {
+            return "RPC_PROVIDER_ERROR";
+        }
         return "GENERAL_ERROR";
     }
 
     function normalizeChainId(value) {
-        if (
-            value === null ||
-            value === undefined ||
-            value === ""
-        ) {
+        if (value === null || value === undefined || value === "") {
             return null;
         }
 
@@ -343,10 +274,6 @@
         } else if (typeof value === "string") {
             const normalized = value.trim();
 
-            if (!normalized) {
-                return null;
-            }
-
             if (/^0x[0-9a-f]+$/i.test(normalized)) {
                 chainId = Number.parseInt(normalized, 16);
             } else if (/^\d+$/.test(normalized)) {
@@ -358,10 +285,7 @@
             return null;
         }
 
-        return (
-            Number.isSafeInteger(chainId) &&
-            chainId > 0
-        )
+        return Number.isSafeInteger(chainId) && chainId > 0
             ? chainId
             : null;
     }
@@ -369,19 +293,14 @@
     function updateOutput() {
         elements.output.textContent = JSON.stringify(
             report,
-            (_, value) =>
-                typeof value === "bigint"
-                    ? value.toString()
-                    : value,
+            (_, value) => typeof value === "bigint" ? value.toString() : value,
             2
         );
     }
 
     function updateSummary() {
         const count = status =>
-            report.results.filter(
-                result => result.status === status
-            ).length;
+            report.results.filter(result => result.status === status).length;
 
         elements.pass.textContent = count("PASS");
         elements.fail.textContent = count("FAIL");
@@ -412,7 +331,6 @@
         row.className = "result";
 
         const content = document.createElement("div");
-
         const title = document.createElement("div");
         title.className = "result-name";
         title.textContent = name;
@@ -452,11 +370,7 @@
             ]);
 
             addResult(name, "PASS", result || "Test passed.");
-
-            return {
-                passed: true,
-                value: result
-            };
+            return { passed: true, value: result };
 
         } catch (error) {
             const category = classifyError(error);
@@ -469,10 +383,7 @@
                 error
             );
 
-            return {
-                passed: false,
-                error
-            };
+            return { passed: false, error };
 
         } finally {
             clearTimeout(timer);
@@ -515,20 +426,16 @@
                 textarea.value = text;
                 textarea.style.position = "fixed";
                 textarea.style.opacity = "0";
-
                 document.body.appendChild(textarea);
                 textarea.select();
 
                 const copied = document.execCommand("copy");
                 textarea.remove();
 
-                if (!copied) {
-                    throw new Error("Copy operation failed.");
-                }
+                if (!copied) throw new Error("Copy operation failed.");
             }
 
-            elements.message.textContent =
-                "Report copied successfully.";
+            elements.message.textContent = "Report copied successfully.";
 
         } catch (error) {
             elements.message.textContent =
@@ -540,7 +447,6 @@
         if (running) return;
 
         running = true;
-
         elements.run.disabled = true;
         elements.copy.disabled = true;
         elements.copyOutput.disabled = true;
@@ -563,12 +469,12 @@
         elements.results.replaceChildren();
         updateSummary();
         updateOutput();
-
         elements.message.textContent = "Running diagnostics...";
 
         let configModule = null;
         let contractsModule = null;
         let walletModule = null;
+        let positionsModule = null;
 
         try {
             const configTest = await executeTest(
@@ -629,9 +535,7 @@
                     );
 
                     if (missing.length) {
-                        throw new Error(
-                            `Missing exports: ${missing.join(", ")}`
-                        );
+                        throw new Error(`Missing exports: ${missing.join(", ")}`);
                     }
 
                     return "Required contract read functions are available.";
@@ -658,9 +562,7 @@
                     );
 
                     if (missing.length) {
-                        throw new Error(
-                            `Missing exports: ${missing.join(", ")}`
-                        );
+                        throw new Error(`Missing exports: ${missing.join(", ")}`);
                     }
 
                     return "Wallet controller functions are available.";
@@ -681,8 +583,7 @@
 
                         if (!validation.valid) {
                             throw new Error(
-                                validation.error ||
-                                "Contract validation failed."
+                                validation.error || "Contract validation failed."
                             );
                         }
 
@@ -692,27 +593,21 @@
                             );
                         }
 
-                        return (
-                            `Polygon confirmed. JJS token: ` +
-                            validation.stakingTokenAddress
-                        );
+                        return `Polygon confirmed. JJS token: ${validation.stakingTokenAddress}`;
                     }
                 );
 
                 await executeTest(
                     "Global staking status",
                     async () => {
-                        const status =
-                            await contractsModule.getStakingStatus();
+                        const status = await contractsModule.getStakingStatus();
 
                         if (
                             typeof status.paused !== "boolean" ||
                             typeof status.totalStaked !== "bigint" ||
                             typeof status.availableRewards !== "bigint"
                         ) {
-                            throw new Error(
-                                "Invalid staking status response."
-                            );
+                            throw new Error("Invalid staking status response.");
                         }
 
                         return (
@@ -727,7 +622,6 @@
                     "Default staking duration",
                     async () => {
                         const duration = configModule.DEFAULT_DURATION;
-
                         const result =
                             await contractsModule.getDurationConfig(duration);
 
@@ -765,9 +659,52 @@
                     "Skipped because the wallet module could not load."
                 );
             } else {
-                await runWalletDiagnostics(
+                await runWalletDiagnostics(walletModule, contractsModule);
+            }
+
+            const positionsModuleTest = await executeTest(
+                "Staking positions module",
+                async () => {
+                    positionsModule = await import("../modules/positions.js");
+
+                    const required = [
+                        "getPositionDetails",
+                        "getUserPositionIds",
+                        "getUserPositions",
+                        "getActivePositions",
+                        "getWithdrawablePositions",
+                        "getClaimablePositions",
+                        "getCompletedPositions",
+                        "getPositionSummary"
+                    ];
+
+                    const missing = required.filter(
+                        key => typeof positionsModule[key] !== "function"
+                    );
+
+                    if (missing.length) {
+                        throw new Error(`Missing exports: ${missing.join(", ")}`);
+                    }
+
+                    return "Position discovery, detail, and summary functions are available.";
+                }
+            );
+
+            if (!positionsModuleTest.passed) {
+                addWarning(
+                    "Staking position scan",
+                    "Skipped because the positions module could not load."
+                );
+            } else if (!walletModule) {
+                addWarning(
+                    "Staking position scan",
+                    "Skipped because the wallet module could not load."
+                );
+            } else {
+                await runPositionDiagnostics(
+                    positionsModule,
                     walletModule,
-                    contractsModule
+                    configModule
                 );
             }
 
@@ -806,10 +743,97 @@
         }
     }
 
-    async function runWalletDiagnostics(
+    async function runPositionDiagnostics(
+        positionsModule,
         walletModule,
-        contractsModule
+        configModule
     ) {
+        const session = walletModule.getWalletSession();
+
+        if (
+            !session?.connected ||
+            !validateAddress(session.walletAddress)
+        ) {
+            addWarning(
+                "Staking position scan",
+                "Skipped because no valid wallet session is connected."
+            );
+            return;
+        }
+
+        await executeTest(
+            "Staking position discovery and summary",
+            async () => {
+                const walletAddress = session.walletAddress;
+                const fromBlock = configModule.CONFIG.deploymentBlock;
+
+                const ids = await positionsModule.getUserPositionIds(
+                    walletAddress,
+                    fromBlock
+                );
+
+                if (!Array.isArray(ids)) {
+                    throw new Error(
+                        "Position discovery did not return an array."
+                    );
+                }
+
+                const positions = await positionsModule.getUserPositions(
+                    walletAddress,
+                    fromBlock
+                );
+
+                if (!Array.isArray(positions)) {
+                    throw new Error(
+                        "Position reader did not return an array."
+                    );
+                }
+
+                const summary = await positionsModule.getPositionSummary(
+                    walletAddress,
+                    fromBlock
+                );
+
+                if (
+                    !summary ||
+                    !Array.isArray(summary.positions) ||
+                    typeof summary.totalStaked !== "bigint" ||
+                    typeof summary.totalRewards !== "bigint" ||
+                    !Number.isSafeInteger(summary.totalPositions)
+                ) {
+                    throw new Error(
+                        "Position summary contains invalid data."
+                    );
+                }
+
+                if (
+                    summary.totalPositions !== positions.length ||
+                    summary.positions.length !== positions.length
+                ) {
+                    throw new Error(
+                        "Position count does not match the loaded position list."
+                    );
+                }
+
+                const active = positions.filter(position =>
+                    !position.principalWithdrawn ||
+                    !position.rewardClaimed
+                ).length;
+
+                return (
+                    `Wallet: ${shortenAddress(walletAddress)}; ` +
+                    `Discovered IDs: ${ids.length}; ` +
+                    `Loaded positions: ${positions.length}; ` +
+                    `Active positions: ${active}; ` +
+                    `User staked: ${formatJJS(summary.totalStaked)}; ` +
+                    `Unclaimed rewards: ${formatJJS(summary.totalRewards)}`
+                );
+            },
+            { timeout: POSITION_TEST_TIMEOUT }
+        );
+    }
+
+    async function runWalletDiagnostics(walletModule, contractsModule) {
         let cleanupListeners = null;
 
         try {
@@ -818,8 +842,7 @@
                 async () => {
                     const session = walletModule.getWalletSession();
 
-                    report.wallet.connected =
-                        Boolean(session.connected);
+                    report.wallet.connected = Boolean(session.connected);
 
                     if (!session.connected) {
                         return "No connected wallet session detected.";
@@ -856,16 +879,12 @@
             const providerTest = await executeTest(
                 "Wallet provider initialization",
                 async () => {
-                    cleanupListeners =
-                        walletModule.initializeWalletListeners();
+                    cleanupListeners = walletModule.initializeWalletListeners();
 
                     const provider =
                         await walletModule.initializeWalletProvider();
 
-                    if (
-                        !provider ||
-                        typeof provider.request !== "function"
-                    ) {
+                    if (!provider || typeof provider.request !== "function") {
                         throw new Error(
                             "AppKit did not provide a valid EIP-1193 provider."
                         );
@@ -875,8 +894,7 @@
                         method: "eth_chainId"
                     });
 
-                    const normalizedChainId =
-                        normalizeChainId(chainId);
+                    const normalizedChainId = normalizeChainId(chainId);
 
                     if (normalizedChainId === null) {
                         throw new Error(
@@ -890,9 +908,7 @@
                         );
                     }
 
-                    return (
-                        `AppKit provider initialized. Chain ID: ${normalizedChainId}`
-                    );
+                    return `AppKit provider initialized. Chain ID: ${normalizedChainId}`;
                 }
             );
 
@@ -904,8 +920,7 @@
 
                     if (!result.connected) {
                         throw new Error(
-                            result.error ||
-                            "Wallet connection validation failed."
+                            result.error || "Wallet connection validation failed."
                         );
                     }
 
@@ -942,8 +957,7 @@
             await executeTest(
                 "Wallet connected address",
                 async () => {
-                    const address =
-                        await walletModule.getConnectedAddress();
+                    const address = await walletModule.getConnectedAddress();
 
                     if (
                         address.toLowerCase() !==
@@ -961,13 +975,9 @@
             await executeTest(
                 "Wallet signer",
                 async () => {
-                    const signer =
-                        await walletModule.getWalletSigner();
+                    const signer = await walletModule.getWalletSigner();
 
-                    if (
-                        !signer ||
-                        typeof signer.getAddress !== "function"
-                    ) {
+                    if (!signer || typeof signer.getAddress !== "function") {
                         throw new Error("Wallet signer is unavailable.");
                     }
 
@@ -982,22 +992,16 @@
                         );
                     }
 
-                    return (
-                        `Signer verified: ${shortenAddress(signerAddress)}`
-                    );
+                    return `Signer verified: ${shortenAddress(signerAddress)}`;
                 }
             );
 
             await executeTest(
                 "Signer contract initialization",
                 async () => {
-                    const contracts =
-                        await walletModule.getSignerContracts();
+                    const contracts = await walletModule.getSignerContracts();
 
-                    if (
-                        !contracts.tokenContract ||
-                        !contracts.stakingContract
-                    ) {
+                    if (!contracts.tokenContract || !contracts.stakingContract) {
                         throw new Error(
                             "Signer contracts could not be initialized."
                         );
@@ -1007,9 +1011,7 @@
                         contracts.address.toLowerCase() !==
                         session.walletAddress.toLowerCase()
                     ) {
-                        throw new Error(
-                            "Signer contract account mismatch."
-                        );
+                        throw new Error("Signer contract account mismatch.");
                     }
 
                     return "Token and staking contract instances initialized.";
@@ -1027,28 +1029,22 @@
             await executeTest(
                 "JJS wallet balance",
                 async () => {
-                    const balance =
-                        await contractsModule.getJJSBalance(
-                            session.walletAddress
-                        );
-
-                    return (
-                        `Balance: ${formatJJS(balance)}; Raw: ${balance}`
+                    const balance = await contractsModule.getJJSBalance(
+                        session.walletAddress
                     );
+
+                    return `Balance: ${formatJJS(balance)}; Raw: ${balance}`;
                 }
             );
 
             await executeTest(
                 "JJS staking allowance",
                 async () => {
-                    const allowance =
-                        await contractsModule.getJJSAllowance(
-                            session.walletAddress
-                        );
-
-                    return (
-                        `Allowance: ${formatJJS(allowance)}; Raw: ${allowance}`
+                    const allowance = await contractsModule.getJJSAllowance(
+                        session.walletAddress
                     );
+
+                    return `Allowance: ${formatJJS(allowance)}; Raw: ${allowance}`;
                 }
             );
 
@@ -1057,10 +1053,7 @@
                 try {
                     cleanupListeners();
                 } catch (error) {
-                    console.warn(
-                        "Wallet listener cleanup failed:",
-                        error
-                    );
+                    console.warn("Wallet listener cleanup failed:", error);
                 }
             }
         }
