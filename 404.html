@@ -14,10 +14,7 @@
 
     <meta name="robots" content="noindex, follow">
 
-    <link
-        rel="canonical"
-        href="https://staking.josjis.dev/404.html"
-    >
+    <link rel="canonical" href="https://staking.josjis.dev/404.html">
 
     <link
         rel="icon"
@@ -46,6 +43,34 @@
     ></script>
 
     <style>
+        :root {
+            color-scheme: dark;
+        }
+
+        html {
+            min-height: 100%;
+            background: #0c0914 !important;
+        }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            background: #0c0914 !important;
+            color: #f5f0ff !important;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        body,
+        main,
+        .error-hero {
+            background-color: #0c0914;
+        }
+
+        main {
+            padding: 30px 0;
+            color: #f5f0ff;
+        }
+
         .error-hero {
             min-height: 65vh;
             display: flex;
@@ -53,12 +78,15 @@
             align-items: center;
             text-align: center;
             padding: 80px 20px;
+            box-sizing: border-box;
 
-            background: radial-gradient(
-                circle at top,
-                #352052 0%,
-                #0c0914 65%
-            );
+            background:
+                radial-gradient(
+                    ellipse at 50% 0%,
+                    rgba(91, 45, 139, 0.55) 0%,
+                    rgba(35, 19, 55, 0.35) 35%,
+                    #0c0914 75%
+                ) !important;
         }
 
         .error-content {
@@ -68,7 +96,7 @@
         }
 
         .error-tag {
-            color: var(--purple-light);
+            color: #c4a5fd;
             letter-spacing: 4px;
             font-size: 12px;
             font-weight: bold;
@@ -79,19 +107,19 @@
             font-weight: 900;
             line-height: 1;
             margin: 20px 0;
-            color: var(--purple-light);
+            color: #c4a5fd;
 
-            text-shadow:
-                0 0 25px rgba(167, 139, 250, 0.25);
+            text-shadow: 0 0 30px rgba(167, 139, 250, 0.3);
         }
 
         .error-title {
             font-size: clamp(25px, 5vw, 38px);
             margin-bottom: 18px;
+            color: #ffffff;
         }
 
         .error-message {
-            color: var(--muted);
+            color: #b8aec9;
             max-width: 550px;
             margin: 0 auto 30px;
             line-height: 1.8;
@@ -112,26 +140,22 @@
             text-decoration: none;
             font-weight: bold;
             font-size: 14px;
-            transition: var(--transition);
+            transition: transform 0.2s ease, background 0.2s ease;
             cursor: pointer;
             font-family: inherit;
+            box-sizing: border-box;
         }
 
         .error-button-primary {
-            background: linear-gradient(
-                135deg,
-                #8b5cf6,
-                #6d28d9
-            );
-
+            background: linear-gradient(135deg, #8b5cf6, #6d28d9);
             color: #ffffff;
             border: 1px solid #a78bfa;
         }
 
         .error-button-secondary {
-            background: transparent;
-            color: var(--purple-light);
-            border: 1px solid var(--purple);
+            background: rgba(255, 255, 255, 0.03);
+            color: #c4a5fd;
+            border: 1px solid #6d4a96;
         }
 
         .error-button:hover {
@@ -139,30 +163,31 @@
         }
 
         .error-button:focus-visible {
-            outline: 2px solid var(--purple-light);
+            outline: 2px solid #c4a5fd;
             outline-offset: 4px;
         }
 
         .error-info {
             max-width: 650px;
-            margin: 0 auto 60px;
+            margin: 0 auto 30px;
             padding: 28px;
+            box-sizing: border-box;
 
-            background: var(--card);
-            border: 1px solid var(--border);
+            background: #171122 !important;
+            border: 1px solid #352548;
             border-radius: 15px;
 
             text-align: center;
         }
 
         .error-info h2 {
-            color: var(--purple-light);
+            color: #c4a5fd;
             font-size: 22px;
             margin-bottom: 12px;
         }
 
         .error-info p {
-            color: var(--muted);
+            color: #b8aec9;
             font-size: 14px;
             line-height: 1.8;
         }
@@ -188,7 +213,6 @@
 
             .error-button {
                 width: min(100%, 260px);
-                box-sizing: border-box;
                 text-align: center;
             }
         }
@@ -210,16 +234,13 @@
     <div data-josjis-header></div>
 
     <section class="error-hero">
-
         <div class="error-content">
 
             <div class="error-tag">
                 JOSJIS STAKING APPLICATION
             </div>
 
-            <h1 class="error-code">
-                404
-            </h1>
+            <h1 class="error-code">404</h1>
 
             <h2 class="error-title">
                 Page Not Found
@@ -259,13 +280,10 @@
                 </button>
 
             </div>
-
         </div>
-
     </section>
 
     <main>
-
         <section class="error-info">
 
             <h2>Looking for your staking dashboard?</h2>
@@ -277,14 +295,12 @@
             </p>
 
         </section>
-
     </main>
 
     <div data-josjis-footer></div>
 
     <script type="module">
-        const backButton =
-            document.getElementById("backButton");
+        const backButton = document.getElementById("backButton");
 
         if (backButton) {
             backButton.addEventListener("click", () => {
