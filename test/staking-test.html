@@ -246,7 +246,7 @@
 
     const report = {
         application: "josjis-staking",
-        diagnosticVersion: "2.1.0",
+        diagnosticVersion: "2.1.1",
         startedAt: null,
         completedAt: null,
         durationMs: null,
@@ -323,6 +323,47 @@
         ) return "RPC_PROVIDER_ERROR";
 
         return "GENERAL_ERROR";
+    }
+
+    function normalizeChainId(value) {
+        if (
+            value === null ||
+            value === undefined ||
+            value === ""
+        ) {
+            return null;
+        }
+
+        let chainId;
+
+        if (typeof value === "number") {
+            chainId = value;
+        } else if (typeof value === "bigint") {
+            chainId = Number(value);
+        } else if (typeof value === "string") {
+            const normalized = value.trim();
+
+            if (!normalized) {
+                return null;
+            }
+
+            if (/^0x[0-9a-f]+$/i.test(normalized)) {
+                chainId = Number.parseInt(normalized, 16);
+            } else if (/^\d+$/.test(normalized)) {
+                chainId = Number(normalized);
+            } else {
+                return null;
+            }
+        } else {
+            return null;
+        }
+
+        return (
+            Number.isSafeInteger(chainId) &&
+            chainId > 0
+        )
+            ? chainId
+            : null;
     }
 
     function updateOutput() {
@@ -835,7 +876,13 @@
                     });
 
                     const normalizedChainId =
-                        Number.parseInt(chainId, 16);
+                        normalizeChainId(chainId);
+
+                    if (normalizedChainId === null) {
+                        throw new Error(
+                            `Provider returned an invalid Chain ID: ${String(chainId)}.`
+                        );
+                    }
 
                     if (normalizedChainId !== 137) {
                         throw new Error(
