@@ -46,27 +46,7 @@ import {
 // SCAN CONFIGURATION
 // ============================================================
 
-const MIN_RPC_LOG_BLOCK_RANGE = 1;
-const MAX_RPC_LOG_BLOCK_RANGE = 100;
-const MAX_SCAN_RETRIES = 2;
-const MAX_SCAN_CONCURRENCY = 4;
 const MAX_POSITION_BATCH_SIZE = 5;
-
-const EVENT_SCAN_CHUNK_SIZE = Math.max(
-    MIN_RPC_LOG_BLOCK_RANGE,
-    Math.min(
-        MAX_RPC_LOG_BLOCK_RANGE,
-        Number(CONFIG.logChunkSize) || 100
-    )
-);
-
-const EVENT_SCAN_CONCURRENCY = Math.max(
-    1,
-    Math.min(
-        MAX_SCAN_CONCURRENCY,
-        Number(CONFIG.eventScanConcurrency) || 1
-    )
-);
 
 const POSITION_BATCH_SIZE = Math.max(
     1,
@@ -76,22 +56,16 @@ const POSITION_BATCH_SIZE = Math.max(
     )
 );
 
-const DEFAULT_FROM_BLOCK = Number(CONFIG.deploymentBlock);
-
-const EVENT_SCAN_OVERLAP = Math.max(
-    0,
-    Number(CONFIG.eventScanOverlap) || 12
-);
-
-const CACHE_DURATION = Math.max(
-    0,
-    Number(CONFIG.cacheDuration) || 15000
+const DEFAULT_FROM_BLOCK = Number(
+    CONFIG.deploymentBlock
 );
 
 const CHAIN_ID = Number(CONFIG.chainId);
 
-const CACHE_STORAGE_KEY = "josjis_staking_positions";
-const CACHE_SCHEMA_VERSION = 8;
+const CACHE_STORAGE_KEY =
+    "josjis_staking_positions";
+
+const CACHE_SCHEMA_VERSION = 9;
 
 if (
     !Number.isSafeInteger(DEFAULT_FROM_BLOCK) ||
@@ -127,7 +101,10 @@ const positionScanPromises = new Map();
 // PROGRESS EVENTS
 // ============================================================
 
-function emitScanProgress(walletAddress, details = {}) {
+function emitScanProgress(
+    walletAddress,
+    details = {}
+) {
     try {
         if (
             typeof window === "undefined" ||
@@ -138,13 +115,16 @@ function emitScanProgress(walletAddress, details = {}) {
         }
 
         window.dispatchEvent(
-            new CustomEvent("josjis:staking-position-scan", {
-                detail: {
-                    walletAddress,
-                    timestamp: Date.now(),
-                    ...details
+            new CustomEvent(
+                "josjis:staking-position-scan",
+                {
+                    detail: {
+                        walletAddress,
+                        timestamp: Date.now(),
+                        ...details
+                    }
                 }
-            })
+            )
         );
     } catch (error) {
         console.warn(
@@ -175,6 +155,7 @@ function getErrorMessage(error) {
             if (value.trim()) {
                 messages.push(value.trim());
             }
+
             return;
         }
 
@@ -210,36 +191,21 @@ function getErrorMessage(error) {
 
     collect(error);
 
-    return Array.from(new Set(messages)).join(" | ");
-}
-
-function isLogRangeLimitError(error) {
-    const message = getErrorMessage(error);
-
-    return /block range exceeds|range.{0,80}(?:limit|exceed|maximum|too large|not supported)|(?:limit|maximum).{0,80}block range|ranges? over \d+ blocks|over \d+ blocks|too many (?:results|logs)|response size (?:exceeded|limit)|configured limit/i.test(
-        message
-    );
-}
-
-function isRetryableScanError(error) {
-    const message = getErrorMessage(error);
-
-    return /timeout|timed out|network|socket|connection|429|rate limit|502|503|504|temporarily unavailable|server error|server response 5\d\d/i.test(
-        message
-    );
+    return Array.from(
+        new Set(messages)
+    ).join(" | ") || "Unknown error.";
 }
 
 // ============================================================
 // CACHE
 // ============================================================
 
-function createCacheKey(walletAddress, startBlock) {
+function createCacheKey(walletAddress) {
     return [
         CACHE_SCHEMA_VERSION,
         CHAIN_ID,
         CONFIG.stakingAddress.toLowerCase(),
-        walletAddress.toLowerCase(),
-        startBlock
+        walletAddress.toLowerCase()
     ].join(":");
 }
 
@@ -252,8 +218,10 @@ function isValidCacheEntry(cached) {
             typeof id === "string" &&
             /^\d+$/.test(id)
         ) &&
-        Number.isSafeInteger(cached.latestBlock) &&
-        cached.latestBlock >= DEFAULT_FROM_BLOCK &&
+        Number.isSafeInteger(
+            cached.scannedThroughPositionId
+        ) &&
+        cached.scannedThroughPositionId >= 0 &&
         Number.isFinite(cached.timestamp) &&
         cached.timestamp >= 0
     );
@@ -261,6 +229,10 @@ function isValidCacheEntry(cached) {
 
 function readPersistentCache(cacheKey) {
     try {
+        if (typeof localStorage === "undefined") {
+            return null;
+        }
+
         const raw = localStorage.getItem(
             CACHE_STORAGE_KEY
         );
@@ -295,8 +267,15 @@ function readPersistentCache(cacheKey) {
     }
 }
 
-function writePersistentCache(cacheKey, data) {
+function writePersistentCache(
+    cacheKey,
+    data
+) {
     try {
+        if (typeof localStorage === "undefined") {
+            return;
+        }
+
         const raw = localStorage.getItem(
             CACHE_STORAGE_KEY
         );
@@ -333,7 +312,7 @@ function writePersistentCache(cacheKey, data) {
 function persistPositionCache(
     cacheKey,
     positionIds,
-    scannedThroughBlock
+    scannedThroughPositionId
 ) {
     const sortedIds = Array.from(positionIds)
         .map(id => BigInt(id))
@@ -343,12 +322,17 @@ function persistPositionCache(
 
     const cacheEntry = {
         schemaVersion: CACHE_SCHEMA_VERSION,
-        ids: sortedIds.map(id => id.toString()),
-        latestBlock: scannedThroughBlock,
+        ids: sortedIds.map(id =>
+            id.toString()
+        ),
+        scannedThroughPositionId,
         timestamp: Date.now()
     };
 
-    positionIdsCache.set(cacheKey, cacheEntry);
+    positionIdsCache.set(
+        cacheKey,
+        cacheEntry
+    );
 
     writePersistentCache(
         cacheKey,
@@ -417,6 +401,45 @@ function validatePositionId(positionId) {
 }
 
 // ============================================================
+// CONTRACT READS
+// ============================================================
+
+async function readNextPositionId() {
+    const result = await RPC.rpcRequest(
+        async provider => {
+            const contract = new Contract(
+                CONFIG.stakingAddress,
+                STAKING_ABI,
+                provider
+            );
+
+            return contract.nextPositionId();
+        }
+    );
+
+    let nextId;
+
+    try {
+        nextId = BigInt(result);
+    } catch {
+        throw new Error(
+            "Invalid nextPositionId response."
+        );
+    }
+
+    if (
+        nextId < 1n ||
+        nextId > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
+        throw new Error(
+            "Invalid staking position ID range."
+        );
+    }
+
+    return Number(nextId);
+}
+
+// ============================================================
 // POSITION NORMALIZATION
 // ============================================================
 
@@ -427,10 +450,17 @@ function normalizePosition(position, id) {
         );
     }
 
-    const user = position.user ?? position[0];
-    const amount = position.amount ?? position[1];
-    const reward = position.reward ?? position[2];
-    const unlockTime = position.unlockTime ?? position[3];
+    const user =
+        position.user ?? position[0];
+
+    const amount =
+        position.amount ?? position[1];
+
+    const reward =
+        position.reward ?? position[2];
+
+    const unlockTime =
+        position.unlockTime ?? position[3];
 
     const principalWithdrawn =
         position.principalWithdrawn ?? position[4];
@@ -471,21 +501,34 @@ function normalizePosition(position, id) {
 // POSITION DETAILS
 // ============================================================
 
-export async function getPositionDetails(positionId) {
-    const id = validatePositionId(positionId);
+export async function getPositionDetails(
+    positionId
+) {
+    const id = validatePositionId(
+        positionId
+    );
 
-    const position = await RPC.rpcRequest(provider => {
-        const contract = new Contract(
-            CONFIG.stakingAddress,
-            STAKING_ABI,
-            provider
-        );
+    const position = await RPC.rpcRequest(
+        provider => {
+            const contract = new Contract(
+                CONFIG.stakingAddress,
+                STAKING_ABI,
+                provider
+            );
 
-        return contract.positions(id);
-    });
+            return contract.positions(id);
+        }
+    );
 
-    return normalizePosition(position, id);
+    return normalizePosition(
+        position,
+        id
+    );
 }
+
+// ============================================================
+// POSITION FORMATTING
+// ============================================================
 
 export function formatPosition(position) {
     const now = BigInt(
@@ -512,455 +555,43 @@ export function formatPosition(position) {
         user: position.user,
         amount: position.amount,
         reward: position.reward,
+
         amountFormatted: formatJJS(
             position.amount
         ),
+
         rewardFormatted: formatJJS(
             position.reward
         ),
+
         unlockTime: position.unlockTime,
+
         unlockDate: formatDate(
             position.unlockTime
         ),
-        principalWithdrawn: position.principalWithdrawn,
-        rewardClaimed: position.rewardClaimed,
+
+        principalWithdrawn:
+            position.principalWithdrawn,
+
+        rewardClaimed:
+            position.rewardClaimed,
+
         unlocked,
+
         countdown: unlocked
             ? "Unlocked"
-            : formatCountdown(position.unlockTime),
+            : formatCountdown(
+                position.unlockTime
+            ),
+
         canWithdraw:
             unlocked &&
             !position.principalWithdrawn,
+
         canClaim:
             !position.rewardClaimed &&
             position.reward > 0n
     };
-}
-
-// ============================================================
-// EVENT SCANNING
-// ============================================================
-
-async function scanStakedEvents(
-    walletAddress,
-    fromBlock,
-    toBlock
-) {
-    const rangeSize =
-        toBlock - fromBlock + 1;
-
-    if (
-        rangeSize < 1 ||
-        rangeSize > MAX_RPC_LOG_BLOCK_RANGE
-    ) {
-        throw new Error(
-            `Invalid RPC log range: ${fromBlock}-${toBlock}. Maximum allowed range is ${MAX_RPC_LOG_BLOCK_RANGE} blocks.`
-        );
-    }
-
-    return RPC.rpcRequest(provider => {
-        const contract = new Contract(
-            CONFIG.stakingAddress,
-            STAKING_ABI,
-            provider
-        );
-
-        const filter = contract.filters.Staked(
-            null,
-            walletAddress
-        );
-
-        return contract.queryFilter(
-            filter,
-            fromBlock,
-            toBlock
-        );
-    });
-}
-
-async function scanRangeWithRetry(
-    walletAddress,
-    fromBlock,
-    toBlock
-) {
-    let attempt = 0;
-
-    while (true) {
-        try {
-            return await scanStakedEvents(
-                walletAddress,
-                fromBlock,
-                toBlock
-            );
-
-        } catch (error) {
-            if (
-                attempt >= MAX_SCAN_RETRIES ||
-                !isRetryableScanError(error) ||
-                isLogRangeLimitError(error)
-            ) {
-                throw error;
-            }
-
-            attempt++;
-
-            const delay = attempt * 1500;
-
-            console.warn(
-                `[Staking Positions] Retrying range ${fromBlock}-${toBlock}. Attempt ${attempt}.`
-            );
-
-            await new Promise(resolve =>
-                setTimeout(resolve, delay)
-            );
-        }
-    }
-}
-
-function collectEventPositionIds(events, positionIds) {
-    for (const event of events) {
-        const positionId =
-            event.args?.id ??
-            event.args?.[0];
-
-        if (positionId !== undefined) {
-            positionIds.add(
-                BigInt(positionId).toString()
-            );
-        }
-    }
-}
-
-// ============================================================
-// CONCURRENT SCAN
-// ============================================================
-
-async function scanPositionRange(
-    walletAddress,
-    fromBlock,
-    latestBlock,
-    positionIds,
-    cacheKey
-) {
-    if (fromBlock > latestBlock) {
-        return;
-    }
-
-    let effectiveChunkSize =
-        EVENT_SCAN_CHUNK_SIZE;
-
-    let nextBlock = fromBlock;
-
-    const totalBlocks =
-        latestBlock - fromBlock + 1;
-
-    const scanStartedAt = Date.now();
-
-    emitScanProgress(walletAddress, {
-        status: "scanning",
-        stage: "event-scan",
-        fromBlock,
-        latestBlock,
-        currentBlock: fromBlock,
-        totalBlocks,
-        scannedBlocks: 0,
-        percentage: 0,
-        chunkSize: effectiveChunkSize,
-        concurrency: EVENT_SCAN_CONCURRENCY,
-        positionCount: positionIds.size
-    });
-
-    while (nextBlock <= latestBlock) {
-        const ranges = [];
-
-        let rangeStart = nextBlock;
-
-        for (
-            let i = 0;
-            i < EVENT_SCAN_CONCURRENCY &&
-            rangeStart <= latestBlock;
-            i++
-        ) {
-            const rangeEnd = Math.min(
-                rangeStart + effectiveChunkSize - 1,
-                latestBlock
-            );
-
-            ranges.push({
-                fromBlock: rangeStart,
-                toBlock: rangeEnd
-            });
-
-            rangeStart = rangeEnd + 1;
-        }
-
-        const results = await Promise.allSettled(
-            ranges.map(range =>
-                scanRangeWithRetry(
-                    walletAddress,
-                    range.fromBlock,
-                    range.toBlock
-                )
-            )
-        );
-
-        const failedIndex = results.findIndex(
-            result => result.status === "rejected"
-        );
-
-        if (failedIndex !== -1) {
-            const error = results[failedIndex].reason;
-
-            if (
-                isLogRangeLimitError(error) &&
-                effectiveChunkSize > MIN_RPC_LOG_BLOCK_RANGE
-            ) {
-                const previousChunkSize =
-                    effectiveChunkSize;
-
-                effectiveChunkSize = Math.max(
-                    MIN_RPC_LOG_BLOCK_RANGE,
-                    Math.floor(
-                        effectiveChunkSize / 2
-                    )
-                );
-
-                console.warn(
-                    `[Staking Positions] RPC range reduced from ${previousChunkSize} to ${effectiveChunkSize} blocks.`,
-                    error
-                );
-
-                emitScanProgress(walletAddress, {
-                    status: "scanning",
-                    stage: "event-scan",
-                    currentBlock: nextBlock,
-                    latestBlock,
-                    chunkSize: effectiveChunkSize,
-                    concurrency: EVENT_SCAN_CONCURRENCY,
-                    positionCount: positionIds.size,
-                    message:
-                        `Reducing RPC range to ${effectiveChunkSize} blocks.`
-                });
-
-                continue;
-            }
-
-            const failedRange = ranges[failedIndex];
-
-            throw new Error(
-                `Failed to scan block range ${failedRange.fromBlock}-${failedRange.toBlock}. ${getErrorMessage(error) || String(error)}`
-            );
-        }
-
-        for (const result of results) {
-            collectEventPositionIds(
-                result.value,
-                positionIds
-            );
-        }
-
-        nextBlock = rangeStart;
-
-        const scannedThroughBlock =
-            nextBlock - 1;
-
-        persistPositionCache(
-            cacheKey,
-            positionIds,
-            scannedThroughBlock
-        );
-
-        const scannedBlocks = Math.min(
-            totalBlocks,
-            nextBlock - fromBlock
-        );
-
-        emitScanProgress(walletAddress, {
-            status: "scanning",
-            stage: "event-scan",
-            fromBlock,
-            latestBlock,
-            currentBlock: nextBlock,
-            totalBlocks,
-            scannedBlocks,
-            percentage: Math.min(
-                100,
-                Math.floor(
-                    scannedBlocks / totalBlocks * 100
-                )
-            ),
-            chunkSize: effectiveChunkSize,
-            concurrency: EVENT_SCAN_CONCURRENCY,
-            positionCount: positionIds.size,
-            elapsedMs: Date.now() - scanStartedAt
-        });
-    }
-}
-
-// ============================================================
-// USER POSITION IDS
-// ============================================================
-
-export async function getUserPositionIds(
-    walletAddress,
-    fromBlock = DEFAULT_FROM_BLOCK
-) {
-    validateAddress(walletAddress);
-
-    const startBlock = validateStartingBlock(
-        fromBlock
-    );
-
-    const cacheKey = createCacheKey(
-        walletAddress,
-        startBlock
-    );
-
-    if (positionScanPromises.has(cacheKey)) {
-        return positionScanPromises.get(cacheKey);
-    }
-
-    const scanPromise = (async () => {
-        emitScanProgress(walletAddress, {
-            status: "loading",
-            stage: "initialization",
-            message: "Checking Polygon block height."
-        });
-
-        const latestBlock = await RPC.rpcRequest(
-            provider => provider.getBlockNumber()
-        );
-
-        if (
-            !Number.isSafeInteger(latestBlock) ||
-            latestBlock < 0
-        ) {
-            throw new Error(
-                "Unable to determine the latest block."
-            );
-        }
-
-        if (startBlock > latestBlock) {
-            emitScanProgress(walletAddress, {
-                status: "completed",
-                stage: "event-scan",
-                positionCount: 0,
-                percentage: 100
-            });
-
-            return [];
-        }
-
-        let cached = positionIdsCache.get(
-            cacheKey
-        );
-
-        if (!isValidCacheEntry(cached)) {
-            cached = readPersistentCache(
-                cacheKey
-            );
-
-            if (cached) {
-                positionIdsCache.set(
-                    cacheKey,
-                    cached
-                );
-            }
-        }
-
-        if (
-            cached &&
-            cached.latestBlock === latestBlock &&
-            Date.now() - cached.timestamp < CACHE_DURATION
-        ) {
-            emitScanProgress(walletAddress, {
-                status: "completed",
-                stage: "cache",
-                currentBlock: latestBlock,
-                latestBlock,
-                positionCount: cached.ids.length,
-                percentage: 100,
-                message:
-                    "Loaded staking position IDs from cache."
-            });
-
-            return cached.ids.map(id =>
-                BigInt(id)
-            );
-        }
-
-        const positionIds = new Set(
-            cached?.ids || []
-        );
-
-        let scanFromBlock = startBlock;
-
-        if (cached) {
-            if (latestBlock < cached.latestBlock) {
-                positionIds.clear();
-                scanFromBlock = startBlock;
-            } else {
-                scanFromBlock = Math.max(
-                    startBlock,
-                    cached.latestBlock -
-                        EVENT_SCAN_OVERLAP + 1
-                );
-            }
-        }
-
-        await scanPositionRange(
-            walletAddress,
-            scanFromBlock,
-            latestBlock,
-            positionIds,
-            cacheKey
-        );
-
-        const result = persistPositionCache(
-            cacheKey,
-            positionIds,
-            latestBlock
-        );
-
-        emitScanProgress(walletAddress, {
-            status: "completed",
-            stage: "event-scan",
-            currentBlock: latestBlock,
-            latestBlock,
-            positionCount: result.length,
-            percentage: 100
-        });
-
-        return result;
-    })();
-
-    positionScanPromises.set(
-        cacheKey,
-        scanPromise
-    );
-
-    try {
-        return await scanPromise;
-
-    } catch (error) {
-        emitScanProgress(walletAddress, {
-            status: "failed",
-            stage: "event-scan",
-            message:
-                getErrorMessage(error) ||
-                "Position event scan failed."
-        });
-
-        throw error;
-
-    } finally {
-        if (
-            positionScanPromises.get(cacheKey) ===
-            scanPromise
-        ) {
-            positionScanPromises.delete(cacheKey);
-        }
-    }
 }
 
 // ============================================================
@@ -986,9 +617,12 @@ async function processInBatches(
             index + batchSize
         );
 
-        const batchResults = await Promise.allSettled(
-            batch.map(item => callback(item))
-        );
+        const batchResults =
+            await Promise.allSettled(
+                batch.map(item =>
+                    callback(item)
+                )
+            );
 
         for (
             let i = 0;
@@ -1022,8 +656,7 @@ async function processInBatches(
     if (errors.length > 0) {
         const details = errors.map(item => {
             const message =
-                getErrorMessage(item.error) ||
-                String(item.error);
+                getErrorMessage(item.error);
 
             return `Position ${item.item}: ${message}`;
         });
@@ -1037,6 +670,259 @@ async function processInBatches(
 }
 
 // ============================================================
+// USER POSITION IDS
+// ============================================================
+
+export async function getUserPositionIds(
+    walletAddress,
+    fromBlock = DEFAULT_FROM_BLOCK
+) {
+    validateAddress(walletAddress);
+
+    validateStartingBlock(fromBlock);
+
+    const normalizedWallet =
+        walletAddress.toLowerCase();
+
+    const cacheKey = createCacheKey(
+        normalizedWallet
+    );
+
+    if (positionScanPromises.has(cacheKey)) {
+        return positionScanPromises.get(
+            cacheKey
+        );
+    }
+
+    const scanPromise = (async () => {
+        emitScanProgress(
+            walletAddress,
+            {
+                status: "loading",
+                stage: "initialization",
+                message:
+                    "Reading staking contract position index."
+            }
+        );
+
+        const nextPositionId =
+            await readNextPositionId();
+
+        const lastPositionId =
+            nextPositionId - 1;
+
+        let cached =
+            positionIdsCache.get(cacheKey);
+
+        if (!isValidCacheEntry(cached)) {
+            cached = readPersistentCache(
+                cacheKey
+            );
+
+            if (cached) {
+                positionIdsCache.set(
+                    cacheKey,
+                    cached
+                );
+            }
+        }
+
+        const positionIds = new Set(
+            cached?.ids || []
+        );
+
+        let scannedThrough =
+            cached?.scannedThroughPositionId || 0;
+
+        if (scannedThrough > lastPositionId) {
+            scannedThrough = 0;
+            positionIds.clear();
+        }
+
+        if (scannedThrough >= lastPositionId) {
+            emitScanProgress(
+                walletAddress,
+                {
+                    status: "completed",
+                    stage: "cache",
+                    currentPositionId:
+                        lastPositionId,
+                    latestPositionId:
+                        lastPositionId,
+                    positionCount:
+                        positionIds.size,
+                    percentage: 100,
+                    message:
+                        "Loaded position IDs from cache."
+                }
+            );
+
+            return Array.from(positionIds)
+                .map(id => BigInt(id))
+                .sort((a, b) =>
+                    a < b ? -1 : a > b ? 1 : 0
+                );
+        }
+
+        const firstPositionId =
+            scannedThrough + 1;
+
+        const totalPositions =
+            lastPositionId - scannedThrough;
+
+        emitScanProgress(
+            walletAddress,
+            {
+                status: "scanning",
+                stage: "position-index",
+                currentPositionId:
+                    firstPositionId,
+                latestPositionId:
+                    lastPositionId,
+                scannedPositions: 0,
+                totalPositions,
+                percentage: 0,
+                concurrency: POSITION_BATCH_SIZE,
+                positionCount:
+                    positionIds.size,
+                message:
+                    "Scanning staking position IDs."
+            }
+        );
+
+        const scanStartedAt = Date.now();
+
+        const idsToScan = [];
+
+        for (
+            let id = firstPositionId;
+            id <= lastPositionId;
+            id++
+        ) {
+            idsToScan.push(id);
+        }
+
+        await processInBatches(
+            idsToScan,
+            POSITION_BATCH_SIZE,
+            async id => {
+                const position =
+                    await getPositionDetails(id);
+
+                if (
+                    position.user.toLowerCase() ===
+                    normalizedWallet
+                ) {
+                    positionIds.add(
+                        id.toString()
+                    );
+                }
+
+                return id;
+            },
+            progress => {
+                const currentPositionId =
+                    firstPositionId +
+                    progress.completed - 1;
+
+                emitScanProgress(
+                    walletAddress,
+                    {
+                        status: "scanning",
+                        stage: "position-index",
+                        currentPositionId:
+                            currentPositionId,
+                        latestPositionId:
+                            lastPositionId,
+                        scannedPositions:
+                            progress.completed,
+                        totalPositions,
+                        percentage: Math.floor(
+                            progress.completed /
+                            totalPositions * 100
+                        ),
+                        concurrency:
+                            POSITION_BATCH_SIZE,
+                        positionCount:
+                            positionIds.size,
+                        elapsedMs:
+                            Date.now() - scanStartedAt
+                    }
+                );
+            }
+        );
+
+        persistPositionCache(
+            cacheKey,
+            positionIds,
+            lastPositionId
+        );
+
+        const result = Array.from(positionIds)
+            .map(id => BigInt(id))
+            .sort((a, b) =>
+                a < b ? -1 : a > b ? 1 : 0
+            );
+
+        emitScanProgress(
+            walletAddress,
+            {
+                status: "completed",
+                stage: "position-index",
+                currentPositionId:
+                    lastPositionId,
+                latestPositionId:
+                    lastPositionId,
+                scannedPositions:
+                    totalPositions,
+                totalPositions,
+                positionCount:
+                    result.length,
+                percentage: 100,
+                elapsedMs:
+                    Date.now() - scanStartedAt,
+                message:
+                    "Staking position index scan completed."
+            }
+        );
+
+        return result;
+    })();
+
+    positionScanPromises.set(
+        cacheKey,
+        scanPromise
+    );
+
+    try {
+        return await scanPromise;
+
+    } catch (error) {
+        emitScanProgress(
+            walletAddress,
+            {
+                status: "failed",
+                stage: "position-index",
+                message:
+                    getErrorMessage(error)
+            }
+        );
+
+        throw error;
+
+    } finally {
+        if (
+            positionScanPromises.get(cacheKey) ===
+            scanPromise
+        ) {
+            positionScanPromises.delete(
+                cacheKey
+            );
+        }
+    }
+}
+
+// ============================================================
 // USER POSITIONS
 // ============================================================
 
@@ -1046,35 +932,46 @@ export async function getUserPositions(
 ) {
     validateAddress(walletAddress);
 
-    emitScanProgress(walletAddress, {
-        status: "loading",
-        stage: "position-ids",
-        message: "Loading staking position IDs."
-    });
+    emitScanProgress(
+        walletAddress,
+        {
+            status: "loading",
+            stage: "position-ids",
+            message:
+                "Loading staking position IDs."
+        }
+    );
 
     const ids = await getUserPositionIds(
         walletAddress,
         fromBlock
     );
 
-    emitScanProgress(walletAddress, {
-        status: "loading",
-        stage: "position-details",
-        completed: 0,
-        total: ids.length,
-        positionCount: ids.length,
-        message:
-            "Loading staking position details."
-    });
-
-    if (ids.length === 0) {
-        emitScanProgress(walletAddress, {
-            status: "completed",
+    emitScanProgress(
+        walletAddress,
+        {
+            status: "loading",
             stage: "position-details",
             completed: 0,
-            total: 0,
-            positionCount: 0
-        });
+            total: ids.length,
+            positionCount: ids.length,
+            message:
+                "Loading staking position details."
+        }
+    );
+
+    if (ids.length === 0) {
+        emitScanProgress(
+            walletAddress,
+            {
+                status: "completed",
+                stage: "position-details",
+                completed: 0,
+                total: 0,
+                positionCount: 0,
+                percentage: 100
+            }
+        );
 
         return [];
     }
@@ -1084,17 +981,21 @@ export async function getUserPositions(
         POSITION_BATCH_SIZE,
         id => getPositionDetails(id),
         progress => {
-            emitScanProgress(walletAddress, {
-                status: "loading",
-                stage: "position-details",
-                completed: progress.completed,
-                total: progress.total,
-                errors: progress.errors,
-                percentage: Math.floor(
-                    progress.completed /
-                    progress.total * 100
-                )
-            });
+            emitScanProgress(
+                walletAddress,
+                {
+                    status: "loading",
+                    stage: "position-details",
+                    completed:
+                        progress.completed,
+                    total: progress.total,
+                    errors: progress.errors,
+                    percentage: Math.floor(
+                        progress.completed /
+                        progress.total * 100
+                    )
+                }
+            );
         }
     );
 
@@ -1105,14 +1006,18 @@ export async function getUserPositions(
         )
         .map(formatPosition);
 
-    emitScanProgress(walletAddress, {
-        status: "completed",
-        stage: "position-details",
-        completed: ids.length,
-        total: ids.length,
-        positionCount: formattedPositions.length,
-        percentage: 100
-    });
+    emitScanProgress(
+        walletAddress,
+        {
+            status: "completed",
+            stage: "position-details",
+            completed: ids.length,
+            total: ids.length,
+            positionCount:
+                formattedPositions.length,
+            percentage: 100
+        }
+    );
 
     return formattedPositions;
 }
@@ -1217,12 +1122,15 @@ export async function getPositionSummary(
         totalRewards,
         totalWithdrawn,
         totalClaimed,
+
         totalStakedFormatted: formatJJS(
             totalStaked
         ),
+
         totalRewardsFormatted: formatJJS(
             totalRewards
         ),
+
         positions
     };
 }
