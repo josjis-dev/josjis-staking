@@ -1,3 +1,4 @@
+
 import {
     Contract
 } from "https://esm.sh/ethers@6.17.0";
@@ -39,14 +40,24 @@ const EVENT_SCAN_OVERLAP = Math.max(
     Number(CONFIG.eventScanOverlap) || 12
 );
 
-const EVENT_SCAN_CONCURRENCY = Math.max(
-    1,
-    Number(CONFIG.eventScanConcurrency) || 4
+const CONFIGURED_SCAN_CONCURRENCY = Number(
+    CONFIG.eventScanConcurrency
+);
+
+const EVENT_SCAN_CONCURRENCY = Math.min(
+    3,
+    Math.max(
+        1,
+        Number.isSafeInteger(CONFIGURED_SCAN_CONCURRENCY) &&
+        CONFIGURED_SCAN_CONCURRENCY > 0
+            ? CONFIGURED_SCAN_CONCURRENCY
+            : 2
+    )
 );
 
 const POSITION_BATCH_SIZE = Math.max(
     1,
-    Number(CONFIG.positionBatchSize) || 5
+    Math.min(5, Number(CONFIG.positionBatchSize) || 5)
 );
 
 const CACHE_DURATION = Math.max(
@@ -56,7 +67,7 @@ const CACHE_DURATION = Math.max(
 
 const CHAIN_ID = Number(CONFIG.chainId);
 const CACHE_STORAGE_KEY = "josjis_staking_positions";
-const CACHE_SCHEMA_VERSION = 2;
+const CACHE_SCHEMA_VERSION = 3;
 
 if (
     !Number.isSafeInteger(DEFAULT_FROM_BLOCK) ||
@@ -221,8 +232,10 @@ function normalizePosition(position, id) {
     const amount = position.amount ?? position[1];
     const reward = position.reward ?? position[2];
     const unlockTime = position.unlockTime ?? position[3];
+
     const principalWithdrawn =
         position.principalWithdrawn ?? position[4];
+
     const rewardClaimed =
         position.rewardClaimed ?? position[5];
 
@@ -272,7 +285,10 @@ export function formatPosition(position) {
 
     const unlockTime = BigInt(position.unlockTime);
 
-    if (unlockTime < 0n || unlockTime > BigInt(Number.MAX_SAFE_INTEGER)) {
+    if (
+        unlockTime < 0n ||
+        unlockTime > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
         throw new Error("Invalid position unlock timestamp.");
     }
 
@@ -315,6 +331,15 @@ async function scanStakedEvents(
     fromBlock,
     toBlock
 ) {
+    if (
+        toBlock < fromBlock ||
+        toBlock - fromBlock + 1 > MAX_RPC_LOG_BLOCK_RANGE
+    ) {
+        throw new Error(
+            `Invalid RPC log range: ${fromBlock}-${toBlock}. Maximum range is ${MAX_RPC_LOG_BLOCK_RANGE} blocks.`
+        );
+    }
+
     return RPC.rpcRequest(provider => {
         const contract = new Contract(
             CONFIG.stakingAddress,
@@ -380,7 +405,7 @@ async function scanPositionRange(
             index + EVENT_SCAN_CONCURRENCY
         );
 
-        const results = await Promise.all(
+        const results = await Promise.allSettled(
             batch.map(range =>
                 scanStakedEvents(
                     walletAddress,
@@ -390,8 +415,22 @@ async function scanPositionRange(
             )
         );
 
-        for (const events of results) {
-            for (const event of events) {
+        const failedRanges = [];
+
+        for (let i = 0; i < results.length; i++) {
+            const result = results[i];
+            const range = batch[i];
+
+            if (result.status === "rejected") {
+                failedRanges.push({
+                    range,
+                    error: result.reason
+                });
+
+                continue;
+            }
+
+            for (const event of result.value) {
                 const positionId =
                     event.args?.id ??
                     event.args?.[0];
@@ -402,6 +441,23 @@ async function scanPositionRange(
                     );
                 }
             }
+        }
+
+        if (failedRanges.length > 0) {
+            const details = failedRanges.map(item => {
+                const message =
+                    item.error?.shortMessage ||
+                    item.error?.message ||
+                    String(item.error);
+
+                return (
+                    `${item.range.fromBlock}-${item.range.toBlock}: ${message}`
+                );
+            });
+
+            throw new Error(
+                `Failed to scan ${failedRanges.length} RPC block range(s). ${details.join(" | ")}`
+            );
         }
     }
 }
@@ -530,6 +586,7 @@ async function processInBatches(
     callback
 ) {
     const results = [];
+    const errors = [];
 
     for (
         let index = 0;
@@ -541,11 +598,38 @@ async function processInBatches(
             index + batchSize
         );
 
-        const batchResults = await Promise.all(
+        const batchResults = await Promise.allSettled(
             batch.map(item => callback(item))
         );
 
-        results.push(...batchResults);
+        for (let i = 0; i < batchResults.length; i++) {
+            const result = batchResults[i];
+
+            if (result.status === "fulfilled") {
+                results.push(result.value);
+                continue;
+            }
+
+            errors.push({
+                item: String(batch[i]),
+                error: result.reason
+            });
+        }
+    }
+
+    if (errors.length > 0) {
+        const details = errors.map(item => {
+            const message =
+                item.error?.shortMessage ||
+                item.error?.message ||
+                String(item.error);
+
+            return `Position ${item.item}: ${message}`;
+        });
+
+        throw new Error(
+            `Unable to retrieve ${errors.length} staking position(s). ${details.join(" | ")}`
+        );
     }
 
     return results;
