@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -95,7 +94,6 @@
         }
 
         .result:last-child { border-bottom: 0; }
-
         .result-name { font-weight: 700; }
 
         .result-detail {
@@ -214,12 +212,7 @@
         <pre id="output">Waiting for diagnostics...</pre>
 
         <div class="actions">
-            <button
-                id="copyOutputBtn"
-                class="secondary"
-                type="button"
-                disabled
-            >
+            <button id="copyOutputBtn" class="secondary" type="button" disabled>
                 Copy Output
             </button>
         </div>
@@ -253,7 +246,7 @@
 
     const report = {
         application: "josjis-staking",
-        diagnosticVersion: "2.0.0",
+        diagnosticVersion: "2.1.0",
         startedAt: null,
         completedAt: null,
         durationMs: null,
@@ -296,52 +289,38 @@
         if (
             message.includes("could not coalesce error") ||
             message.includes("coalesce")
-        ) {
-            return "ETHERS_COALESCE_ERROR";
-        }
+        ) return "ETHERS_COALESCE_ERROR";
 
         if (
             message.includes("user rejected") ||
             message.includes("user denied")
-        ) {
-            return "USER_REJECTED";
-        }
+        ) return "USER_REJECTED";
 
         if (
             message.includes("network") ||
             message.includes("chain")
-        ) {
-            return "NETWORK_ERROR";
-        }
+        ) return "NETWORK_ERROR";
 
         if (
             message.includes("timeout") ||
             message.includes("timed out")
-        ) {
-            return "TIMEOUT";
-        }
+        ) return "TIMEOUT";
 
         if (
             message.includes("insufficient funds") ||
             message.includes("balance")
-        ) {
-            return "BALANCE_ERROR";
-        }
+        ) return "BALANCE_ERROR";
 
         if (
             message.includes("execution reverted") ||
             message.includes("revert")
-        ) {
-            return "CONTRACT_REVERT";
-        }
+        ) return "CONTRACT_REVERT";
 
         if (
             message.includes("rpc") ||
             message.includes("provider") ||
             message.includes("request failed")
-        ) {
-            return "RPC_PROVIDER_ERROR";
-        }
+        ) return "RPC_PROVIDER_ERROR";
 
         return "GENERAL_ERROR";
     }
@@ -358,9 +337,10 @@
     }
 
     function updateSummary() {
-        const count = status => report.results.filter(
-            result => result.status === status
-        ).length;
+        const count = status =>
+            report.results.filter(
+                result => result.status === status
+            ).length;
 
         elements.pass.textContent = count("PASS");
         elements.fail.textContent = count("FAIL");
@@ -415,7 +395,6 @@
 
     async function executeTest(name, callback, options = {}) {
         const timeout = options.timeout || TEST_TIMEOUT;
-
         let timer;
 
         try {
@@ -424,20 +403,14 @@
                 new Promise((_, reject) => {
                     timer = setTimeout(
                         () => reject(
-                            new Error(
-                                `Test timed out after ${timeout} ms.`
-                            )
+                            new Error(`Test timed out after ${timeout} ms.`)
                         ),
                         timeout
                     );
                 })
             ]);
 
-            addResult(
-                name,
-                "PASS",
-                result || "Test passed."
-            );
+            addResult(name, "PASS", result || "Test passed.");
 
             return {
                 passed: true,
@@ -550,8 +523,7 @@
         updateSummary();
         updateOutput();
 
-        elements.message.textContent =
-            "Running diagnostics...";
+        elements.message.textContent = "Running diagnostics...";
 
         let configModule = null;
         let contractsModule = null;
@@ -561,12 +533,9 @@
             const configTest = await executeTest(
                 "Central configuration",
                 async () => {
-                    configModule = await import(
-                        "../modules/config.js"
-                    );
+                    configModule = await import("../modules/config.js");
 
-                    const { CONFIG, DEFAULT_DURATION } =
-                        configModule;
+                    const { CONFIG, DEFAULT_DURATION } = configModule;
 
                     if (Number(CONFIG.chainId) !== 137) {
                         throw new Error(
@@ -575,15 +544,11 @@
                     }
 
                     if (!validateAddress(CONFIG.stakingAddress)) {
-                        throw new Error(
-                            "Invalid staking contract address."
-                        );
+                        throw new Error("Invalid staking contract address.");
                     }
 
                     if (!validateAddress(CONFIG.tokenAddress)) {
-                        throw new Error(
-                            "Invalid JJS token address."
-                        );
+                        throw new Error("Invalid JJS token address.");
                     }
 
                     report.network = CONFIG.networkName;
@@ -608,9 +573,7 @@
             const moduleTest = await executeTest(
                 "Staking contracts module",
                 async () => {
-                    contractsModule = await import(
-                        "../modules/contracts.js"
-                    );
+                    contractsModule = await import("../modules/contracts.js");
 
                     const required = [
                         "validateStakingContract",
@@ -637,16 +600,16 @@
             await executeTest(
                 "Wallet module loading",
                 async () => {
-                    walletModule = await import(
-                        "../modules/wallet.js"
-                    );
+                    walletModule = await import("../modules/wallet.js");
 
                     const required = [
                         "getWalletSession",
                         "checkWalletConnection",
                         "getWalletSigner",
                         "getSignerContracts",
-                        "getConnectedAddress"
+                        "getConnectedAddress",
+                        "initializeWalletListeners",
+                        "initializeWalletProvider"
                     ];
 
                     const missing = required.filter(
@@ -722,18 +685,17 @@
                 await executeTest(
                     "Default staking duration",
                     async () => {
-                        const duration =
-                            configModule.DEFAULT_DURATION;
+                        const duration = configModule.DEFAULT_DURATION;
 
                         const result =
-                            await contractsModule.getDurationConfig(
-                                duration
-                            );
+                            await contractsModule.getDurationConfig(duration);
 
                         if (
                             typeof result.enabled !== "boolean" ||
-                            typeof result.rewardBps !== "bigint" &&
-                            typeof result.rewardBps !== "number"
+                            (
+                                typeof result.rewardBps !== "bigint" &&
+                                typeof result.rewardBps !== "number"
+                            )
                         ) {
                             throw new Error(
                                 "Invalid duration configuration response."
@@ -762,7 +724,10 @@
                     "Skipped because the wallet module could not load."
                 );
             } else {
-                await runWalletDiagnostics(walletModule, contractsModule);
+                await runWalletDiagnostics(
+                    walletModule,
+                    contractsModule
+                );
             }
 
         } catch (error) {
@@ -804,234 +769,265 @@
         walletModule,
         contractsModule
     ) {
-        let session = null;
+        let cleanupListeners = null;
 
-        const sessionTest = await executeTest(
-            "Wallet session inspection",
-            async () => {
-                session = walletModule.getWalletSession();
+        try {
+            const sessionTest = await executeTest(
+                "Wallet session inspection",
+                async () => {
+                    const session = walletModule.getWalletSession();
 
-                report.wallet.connected =
-                    Boolean(session.connected);
+                    report.wallet.connected =
+                        Boolean(session.connected);
 
-                if (!session.connected) {
-                    return "No connected wallet session detected.";
-                }
+                    if (!session.connected) {
+                        return "No connected wallet session detected.";
+                    }
 
-                report.wallet.address =
-                    session.walletAddress;
+                    report.wallet.address = session.walletAddress;
+                    report.wallet.chainId = session.walletChainId;
 
-                report.wallet.chainId =
-                    session.walletChainId;
+                    if (!validateAddress(session.walletAddress)) {
+                        throw new Error(
+                            "Wallet session contains an invalid address."
+                        );
+                    }
 
-                if (!validateAddress(session.walletAddress)) {
-                    throw new Error(
-                        "Wallet session contains an invalid address."
+                    return (
+                        `Connected: ${shortenAddress(session.walletAddress)}; ` +
+                        `Chain ID: ${session.walletChainId}`
                     );
                 }
-
-                return (
-                    `Connected: ${shortenAddress(session.walletAddress)}; ` +
-                    `Chain ID: ${session.walletChainId}`
-                );
-            }
-        );
-
-        if (!sessionTest.passed) {
-            return;
-        }
-
-        if (!session?.connected) {
-            addWarning(
-                "Wallet provider and signer tests",
-                "Wallet is not connected. Connect it on the staking page, then run diagnostics again."
             );
-            return;
-        }
 
-        const providerTest = await executeTest(
-            "Wallet provider availability",
-            async () => {
-                const provider = walletModule.getWalletProvider();
+            if (!sessionTest.passed) return;
 
-                if (!provider || typeof provider.request !== "function") {
-                    throw new Error(
-                        "EIP-1193 wallet provider is unavailable."
-                    );
-                }
+            const session = walletModule.getWalletSession();
 
-                return "Core-managed wallet provider is available.";
-            }
-        );
-
-        const connectionTest = await executeTest(
-            "Wallet connection validation",
-            async () => {
-                const result =
-                    await walletModule.checkWalletConnection();
-
-                if (!result.connected) {
-                    throw new Error(
-                        result.error || "Wallet connection validation failed."
-                    );
-                }
-
-                if (Number(result.chainId) !== 137) {
-                    throw new Error(
-                        `Expected Polygon Mainnet, received ${result.chainId}.`
-                    );
-                }
-
-                if (
-                    result.address.toLowerCase() !==
-                    session.walletAddress.toLowerCase()
-                ) {
-                    throw new Error(
-                        "Connected address does not match the AppKit session."
-                    );
-                }
-
-                return (
-                    `Wallet: ${shortenAddress(result.address)}; ` +
-                    `Chain ID: ${result.chainId}`
+            if (!session?.connected) {
+                addWarning(
+                    "Wallet provider and signer tests",
+                    "Wallet is not connected. Connect it on the staking page, then run diagnostics again."
                 );
+                return;
             }
-        );
 
-        if (!providerTest.passed || !connectionTest.passed) {
-            addWarning(
-                "Signer and wallet balance tests",
-                "Skipped because provider or wallet connection validation failed."
+            const providerTest = await executeTest(
+                "Wallet provider initialization",
+                async () => {
+                    cleanupListeners =
+                        walletModule.initializeWalletListeners();
+
+                    const provider =
+                        await walletModule.initializeWalletProvider();
+
+                    if (
+                        !provider ||
+                        typeof provider.request !== "function"
+                    ) {
+                        throw new Error(
+                            "AppKit did not provide a valid EIP-1193 provider."
+                        );
+                    }
+
+                    const chainId = await provider.request({
+                        method: "eth_chainId"
+                    });
+
+                    const normalizedChainId =
+                        Number.parseInt(chainId, 16);
+
+                    if (normalizedChainId !== 137) {
+                        throw new Error(
+                            `Expected Polygon Mainnet (137), received ${normalizedChainId}.`
+                        );
+                    }
+
+                    return (
+                        `AppKit provider initialized. Chain ID: ${normalizedChainId}`
+                    );
+                }
             );
-            return;
-        }
 
-        await executeTest(
-            "Wallet connected address",
-            async () => {
-                const address =
-                    await walletModule.getConnectedAddress();
+            const connectionTest = await executeTest(
+                "Wallet connection validation",
+                async () => {
+                    const result =
+                        await walletModule.checkWalletConnection();
 
-                if (
-                    address.toLowerCase() !==
-                    session.walletAddress.toLowerCase()
-                ) {
-                    throw new Error(
-                        "Provider account does not match the AppKit session."
+                    if (!result.connected) {
+                        throw new Error(
+                            result.error ||
+                            "Wallet connection validation failed."
+                        );
+                    }
+
+                    if (Number(result.chainId) !== 137) {
+                        throw new Error(
+                            `Expected Polygon Mainnet, received ${result.chainId}.`
+                        );
+                    }
+
+                    if (
+                        result.address.toLowerCase() !==
+                        session.walletAddress.toLowerCase()
+                    ) {
+                        throw new Error(
+                            "Connected address does not match the AppKit session."
+                        );
+                    }
+
+                    return (
+                        `Wallet: ${shortenAddress(result.address)}; ` +
+                        `Chain ID: ${result.chainId}`
                     );
                 }
+            );
 
-                return shortenAddress(address);
-            }
-        );
-
-        await executeTest(
-            "Wallet signer",
-            async () => {
-                const signer =
-                    await walletModule.getWalletSigner();
-
-                if (!signer || typeof signer.getAddress !== "function") {
-                    throw new Error(
-                        "Wallet signer is unavailable."
-                    );
-                }
-
-                const signerAddress =
-                    await signer.getAddress();
-
-                if (
-                    signerAddress.toLowerCase() !==
-                    session.walletAddress.toLowerCase()
-                ) {
-                    throw new Error(
-                        "Signer address does not match the connected wallet."
-                    );
-                }
-
-                return (
-                    `Signer verified: ${shortenAddress(signerAddress)}`
+            if (!providerTest.passed || !connectionTest.passed) {
+                addWarning(
+                    "Signer and wallet balance tests",
+                    "Skipped because provider initialization or wallet validation failed."
                 );
+                return;
             }
-        );
 
-        await executeTest(
-            "Signer contract initialization",
-            async () => {
-                const contracts =
-                    await walletModule.getSignerContracts();
+            await executeTest(
+                "Wallet connected address",
+                async () => {
+                    const address =
+                        await walletModule.getConnectedAddress();
 
-                if (
-                    !contracts.tokenContract ||
-                    !contracts.stakingContract
-                ) {
-                    throw new Error(
-                        "Signer contracts could not be initialized."
-                    );
+                    if (
+                        address.toLowerCase() !==
+                        session.walletAddress.toLowerCase()
+                    ) {
+                        throw new Error(
+                            "Provider account does not match the AppKit session."
+                        );
+                    }
+
+                    return shortenAddress(address);
                 }
-
-                if (
-                    contracts.address.toLowerCase() !==
-                    session.walletAddress.toLowerCase()
-                ) {
-                    throw new Error(
-                        "Signer contract account mismatch."
-                    );
-                }
-
-                return "Token and staking contract instances initialized.";
-            }
-        );
-
-        if (!contractsModule) {
-            addWarning(
-                "Wallet token balance and allowance",
-                "Skipped because the contracts module is unavailable."
             );
-            return;
+
+            await executeTest(
+                "Wallet signer",
+                async () => {
+                    const signer =
+                        await walletModule.getWalletSigner();
+
+                    if (
+                        !signer ||
+                        typeof signer.getAddress !== "function"
+                    ) {
+                        throw new Error("Wallet signer is unavailable.");
+                    }
+
+                    const signerAddress = await signer.getAddress();
+
+                    if (
+                        signerAddress.toLowerCase() !==
+                        session.walletAddress.toLowerCase()
+                    ) {
+                        throw new Error(
+                            "Signer address does not match the connected wallet."
+                        );
+                    }
+
+                    return (
+                        `Signer verified: ${shortenAddress(signerAddress)}`
+                    );
+                }
+            );
+
+            await executeTest(
+                "Signer contract initialization",
+                async () => {
+                    const contracts =
+                        await walletModule.getSignerContracts();
+
+                    if (
+                        !contracts.tokenContract ||
+                        !contracts.stakingContract
+                    ) {
+                        throw new Error(
+                            "Signer contracts could not be initialized."
+                        );
+                    }
+
+                    if (
+                        contracts.address.toLowerCase() !==
+                        session.walletAddress.toLowerCase()
+                    ) {
+                        throw new Error(
+                            "Signer contract account mismatch."
+                        );
+                    }
+
+                    return "Token and staking contract instances initialized.";
+                }
+            );
+
+            if (!contractsModule) {
+                addWarning(
+                    "Wallet token balance and allowance",
+                    "Skipped because the contracts module is unavailable."
+                );
+                return;
+            }
+
+            await executeTest(
+                "JJS wallet balance",
+                async () => {
+                    const balance =
+                        await contractsModule.getJJSBalance(
+                            session.walletAddress
+                        );
+
+                    return (
+                        `Balance: ${formatJJS(balance)}; Raw: ${balance}`
+                    );
+                }
+            );
+
+            await executeTest(
+                "JJS staking allowance",
+                async () => {
+                    const allowance =
+                        await contractsModule.getJJSAllowance(
+                            session.walletAddress
+                        );
+
+                    return (
+                        `Allowance: ${formatJJS(allowance)}; Raw: ${allowance}`
+                    );
+                }
+            );
+
+        } finally {
+            if (typeof cleanupListeners === "function") {
+                try {
+                    cleanupListeners();
+                } catch (error) {
+                    console.warn(
+                        "Wallet listener cleanup failed:",
+                        error
+                    );
+                }
+            }
         }
-
-        await executeTest(
-            "JJS wallet balance",
-            async () => {
-                const balance =
-                    await contractsModule.getJJSBalance(
-                        session.walletAddress
-                    );
-
-                return `Balance: ${formatJJS(balance)}; Raw: ${balance}`;
-            }
-        );
-
-        await executeTest(
-            "JJS staking allowance",
-            async () => {
-                const allowance =
-                    await contractsModule.getJJSAllowance(
-                        session.walletAddress
-                    );
-
-                return `Allowance: ${formatJJS(allowance)}; Raw: ${allowance}`;
-            }
-        );
     }
 
-    elements.run.addEventListener(
-        "click",
-        runDiagnostics
-    );
+    elements.run.addEventListener("click", runDiagnostics);
 
-    elements.copy.addEventListener(
-        "click",
-        () => copyText(
-            JSON.stringify(report, null, 2)
-        )
-    );
+    elements.copy.addEventListener("click", () => {
+        copyText(JSON.stringify(report, null, 2));
+    });
 
-    elements.copyOutput.addEventListener(
-        "click",
-        () => copyText(elements.output.textContent)
-    );
+    elements.copyOutput.addEventListener("click", () => {
+        copyText(elements.output.textContent);
+    });
 </script>
 </body>
 </html>
