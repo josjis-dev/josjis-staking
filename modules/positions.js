@@ -1,4 +1,3 @@
-
 import {
     Contract
 } from "https://esm.sh/ethers@6.17.0";
@@ -19,9 +18,18 @@ import {
     isValidAddress
 } from "./helpers.js";
 
-const EVENT_SCAN_CHUNK_SIZE = Math.max(
-    1,
-    Number(CONFIG.logChunkSize) || 10000
+const MAX_RPC_LOG_BLOCK_RANGE = 100;
+
+const CONFIGURED_EVENT_SCAN_CHUNK_SIZE = Number(
+    CONFIG.logChunkSize
+);
+
+const EVENT_SCAN_CHUNK_SIZE = Math.min(
+    MAX_RPC_LOG_BLOCK_RANGE,
+    Number.isSafeInteger(CONFIGURED_EVENT_SCAN_CHUNK_SIZE) &&
+    CONFIGURED_EVENT_SCAN_CHUNK_SIZE > 0
+        ? CONFIGURED_EVENT_SCAN_CHUNK_SIZE
+        : MAX_RPC_LOG_BLOCK_RANGE
 );
 
 const DEFAULT_FROM_BLOCK = Number(CONFIG.deploymentBlock);
