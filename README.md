@@ -2,9 +2,9 @@ josjis staking
 
 A dedicated staking application for the JosJis ecosystem.
 
-Website: https://staking.josjis.dev
-Main Website: https://josjis.dev
-Repository: https://github.com/josjis-dev/josjis-staking
+- Website: https://staking.josjis.dev
+- Main Website: https://josjis.dev
+- Repository: https://github.com/josjis-dev/josjis-staking
 
 Overview
 
@@ -16,7 +16,7 @@ The application supports:
 - JJS token balance display.
 - Staking with configurable durations.
 - Reward estimation.
-- Staking position management.
+- Staking position discovery and management.
 - Principal withdrawal.
 - Reward claiming.
 - Dashboard refresh and position tracking.
@@ -131,7 +131,7 @@ File| Responsibility
 "wallet.js"| Wallet and provider integration
 "contracts.js"| Contract validation and read operations
 "dashboard.js"| Dashboard data retrieval
-"positions.js"| Staking position data
+"positions.js"| Staking position discovery and data
 "staking-actions.js"| Staking transaction operations
 "helpers.js"| Shared application utilities
 
@@ -185,9 +185,39 @@ Wallet functionality includes:
 
 Wallet state must be synchronized before executing transaction workflows.
 
-Staking Operations
+Staking Position Discovery
 
-The application supports the following operations:
+The application discovers staking positions through the staking contract's position index.
+
+The discovery process uses:
+
+1. "nextPositionId()" to determine the next available position ID.
+2. "positions(id)" to retrieve individual position data.
+3. Wallet address comparison to identify positions belonging to the connected account.
+4. Batched RPC requests to process position IDs.
+5. Cached scan progress to avoid repeating completed scans unnecessarily.
+
+Why position indexing is used
+
+The application does not depend on scanning historical "Staked" events with "eth_getLogs" to discover positions.
+
+This avoids historical block-range limitations imposed by RPC providers.
+
+Instead, the application reads position records directly from the contract.
+
+Position scanning behavior
+
+- Position IDs are read from the contract's position index.
+- Position records are processed in batches.
+- Positions are filtered by the connected wallet address.
+- Scan results are cached for subsequent requests.
+- Newly created position IDs can be scanned on later refreshes.
+
+The contract ABI does not expose a "getUserPositionIds()" method. Therefore, discovering a wallet's positions requires checking the available position IDs and matching their owner addresses.
+
+The first scan for a wallet may take longer when the contract contains many positions.
+
+Staking Operations
 
 Stake
 
@@ -199,27 +229,31 @@ Stake
 6. Check token allowance.
 7. Request approval when necessary.
 8. Submit the staking transaction.
-9. Refresh dashboard data.
+9. Refresh dashboard data and positions.
 
-Withdraw
+Withdraw Principal
 
 1. Validate wallet and network.
 2. Validate the selected staking position.
-3. Submit the withdrawal transaction.
-4. Refresh position data.
+3. Verify withdrawal eligibility.
+4. Submit the withdrawal transaction.
+5. Refresh position data.
 
 Claim Rewards
 
 1. Validate wallet and network.
 2. Validate the selected staking position.
-3. Submit the reward claim transaction.
-4. Refresh dashboard data.
+3. Verify reward claim eligibility.
+4. Submit the reward claim transaction.
+5. Refresh position data.
 
 Transaction outcomes must be distinguished from subsequent dashboard refresh errors.
 
 User Interface
 
-The main interface is defined in "index.html".
+The main interface is defined in:
+
+"index.html"
 
 Styles are maintained in:
 
@@ -228,8 +262,6 @@ Styles are maintained in:
 Shared header, footer, and component functionality are loaded from the central JosJis website.
 
 Development Guidelines
-
-Follow these rules when modifying the project:
 
 1. Keep application-specific logic inside the appropriate modules.
 2. Keep "staking.js" as a lightweight entry point.
