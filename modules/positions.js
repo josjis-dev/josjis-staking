@@ -369,31 +369,67 @@ async function scanStakedEvents(
 }
 
 function getErrorMessage(error) {
-    const values = [
-        error?.shortMessage,
-        error?.message,
-        error?.info?.error?.message,
-        error?.info?.responseBody,
-        error?.error?.message,
-        error?.cause?.message,
-        error?.cause?.info?.error?.message,
-        error?.cause?.info?.responseBody
-    ];
+    const messages = [];
+    const visited = new Set();
 
-    return values
-        .filter(Boolean)
-        .map(value =>
-            typeof value === "string"
-                ? value
-                : JSON.stringify(value)
-        )
-        .join(" ");
+    function collect(value, depth = 0) {
+        if (
+            value === null ||
+            value === undefined ||
+            depth > 4
+        ) {
+            return;
+        }
+
+        if (typeof value === "string") {
+            if (value.trim()) {
+                messages.push(value.trim());
+            }
+            return;
+        }
+
+        if (typeof value !== "object" || visited.has(value)) {
+            return;
+        }
+
+        visited.add(value);
+
+        const fields = [
+            "shortMessage",
+            "message",
+            "reason",
+            "responseBody",
+            "body",
+            "error",
+            "info",
+            "cause",
+            "data"
+        ];
+
+        for (const field of fields) {
+            if (value[field] !== undefined) {
+                collect(value[field], depth + 1);
+            }
+        }
+
+        if (value.code !== undefined) {
+            messages.push(String(value.code));
+        }
+    }
+
+    collect(error);
+
+    return Array.from(new Set(messages)).join(" | ");
 }
 
 function isLogRangeLimitError(error) {
     const message = getErrorMessage(error);
 
-    return /block range|range.{0,80}(limit|large|exceed|support)|exceeds configured limit|over 100 blocks|too many (results|logs)|query returned more|response size|limit exceeded|eth_getlogs|invalid params|more than .* results/i.test(message);
+    if (!message) {
+        return false;
+    }
+
+    return /(?:block|log)\s*range.{0,100}(?:limit|large|exceed|support|maximum|over)|(?:limit|maximum).{0,100}(?:block|log)\s*range|ranges?\s+over\s+\d+\s+blocks|over\s+\d+\s+blocks|exceeds?\s+(?:the\s+)?configured\s+limit|query\s+returned\s+more\s+than|too\s+many\s+(?:results|logs)|response\s+size\s+(?:exceeded|limit)|maximum\s+block\s+range/i.test(message);
 }
 
 function isRetryableScanError(error) {
