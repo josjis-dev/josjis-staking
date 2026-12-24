@@ -195,7 +195,7 @@
 
     const report = {
         application: "josjis-staking",
-        diagnosticVersion: "2.2.0",
+        diagnosticVersion: "2.3.0",
         startedAt: null,
         completedAt: null,
         durationMs: null,
@@ -207,11 +207,22 @@
             chainId: null
         },
         results: [],
-        errors: []
+        errors: [],
+        positionScan: {
+            status: "not-started",
+            stage: null,
+            currentBlock: null,
+            latestBlock: null,
+            scannedBlocks: 0,
+            totalBlocks: 0,
+            percentage: 0,
+            positionCount: 0,
+            message: null
+        }
     };
 
     const TEST_TIMEOUT = 20000;
-    const POSITION_TEST_TIMEOUT = 180000;
+    const POSITION_TEST_TIMEOUT = 600000;
     let running = false;
 
     function serializeError(error) {
@@ -465,6 +476,17 @@
         };
         report.results = [];
         report.errors = [];
+        report.positionScan = {
+            status: "not-started",
+            stage: null,
+            currentBlock: null,
+            latestBlock: null,
+            scannedBlocks: 0,
+            totalBlocks: 0,
+            percentage: 0,
+            positionCount: 0,
+            message: null
+        };
 
         elements.results.replaceChildren();
         updateSummary();
@@ -761,76 +783,134 @@
             return;
         }
 
-        await executeTest(
-            "Staking position discovery and summary",
-            async () => {
-                const walletAddress = session.walletAddress;
-                const fromBlock = configModule.CONFIG.deploymentBlock;
+        const walletAddress = session.walletAddress;
+        const fromBlock = configModule.CONFIG.deploymentBlock;
 
-                const ids = await positionsModule.getUserPositionIds(
-                    walletAddress,
-                    fromBlock
-                );
+        const onScanProgress = event => {
+            const detail = event?.detail || {};
 
-                if (!Array.isArray(ids)) {
-                    throw new Error(
-                        "Position discovery did not return an array."
-                    );
-                }
+            if (
+                typeof detail.walletAddress === "string" &&
+                detail.walletAddress.toLowerCase() !== walletAddress.toLowerCase()
+            ) {
+                return;
+            }
 
-                const positions = await positionsModule.getUserPositions(
-                    walletAddress,
-                    fromBlock
-                );
+            report.positionScan = {
+                status: detail.status || report.positionScan.status,
+                stage: detail.stage || report.positionScan.stage,
+                currentBlock: Number.isSafeInteger(detail.currentBlock)
+                    ? detail.currentBlock
+                    : report.positionScan.currentBlock,
+                latestBlock: Number.isSafeInteger(detail.latestBlock)
+                    ? detail.latestBlock
+                    : report.positionScan.latestBlock,
+                scannedBlocks: Number.isSafeInteger(detail.scannedBlocks)
+                    ? detail.scannedBlocks
+                    : report.positionScan.scannedBlocks,
+                totalBlocks: Number.isSafeInteger(detail.totalBlocks)
+                    ? detail.totalBlocks
+                    : report.positionScan.totalBlocks,
+                percentage: Number.isFinite(detail.percentage)
+                    ? detail.percentage
+                    : report.positionScan.percentage,
+                positionCount: Number.isSafeInteger(detail.positionCount)
+                    ? detail.positionCount
+                    : report.positionScan.positionCount,
+                message: detail.message || null
+            };
 
-                if (!Array.isArray(positions)) {
-                    throw new Error(
-                        "Position reader did not return an array."
-                    );
-                }
+            elements.message.textContent =
+                detail.message ||
+                (detail.stage === "event-scan"
+                    ? `Scanning staking events: ${report.positionScan.percentage}%`
+                    : detail.stage === "position-details"
+                        ? `Loading position details: ${detail.completed || 0}/${detail.total || 0}`
+                        : "Loading staking positions...");
 
-                const summary = await positionsModule.getPositionSummary(
-                    walletAddress,
-                    fromBlock
-                );
+            updateOutput();
+        };
 
-                if (
-                    !summary ||
-                    !Array.isArray(summary.positions) ||
-                    typeof summary.totalStaked !== "bigint" ||
-                    typeof summary.totalRewards !== "bigint" ||
-                    !Number.isSafeInteger(summary.totalPositions)
-                ) {
-                    throw new Error(
-                        "Position summary contains invalid data."
-                    );
-                }
-
-                if (
-                    summary.totalPositions !== positions.length ||
-                    summary.positions.length !== positions.length
-                ) {
-                    throw new Error(
-                        "Position count does not match the loaded position list."
-                    );
-                }
-
-                const active = positions.filter(position =>
-                    !position.principalWithdrawn ||
-                    !position.rewardClaimed
-                ).length;
-
-                return (
-                    `Wallet: ${shortenAddress(walletAddress)}; ` +
-                    `Discovered IDs: ${ids.length}; ` +
-                    `Loaded positions: ${positions.length}; ` +
-                    `Active positions: ${active}; ` +
-                    `User staked: ${formatJJS(summary.totalStaked)}; ` +
-                    `Unclaimed rewards: ${formatJJS(summary.totalRewards)}`
-                );
-            },
-            { timeout: POSITION_TEST_TIMEOUT }
+        window.addEventListener(
+            "josjis:staking-position-scan",
+            onScanProgress
         );
+
+        try {
+            await executeTest(
+                "Staking position discovery and summary",
+                async () => {
+                    const summary = await positionsModule.getPositionSummary(
+                        walletAddress,
+                        fromBlock
+                    );
+
+                    if (
+                        !summary ||
+                        !Array.isArray(summary.positions) ||
+                        typeof summary.totalStaked !== "bigint" ||
+                        typeof summary.totalRewards !== "bigint" ||
+                        !Number.isSafeInteger(summary.totalPositions)
+                    ) {
+                        throw new Error(
+                            "Position summary contains invalid data."
+                        );
+                    }
+
+                    if (summary.totalPositions !== summary.positions.length) {
+                        throw new Error(
+                            "Position count does not match the returned position list."
+                        );
+                    }
+
+                    for (const position of summary.positions) {
+                        if (
+                            typeof position.id !== "string" ||
+                            !/^\d+$/.test(position.id) ||
+                            !validateAddress(position.user) ||
+                            typeof position.amount !== "bigint" ||
+                            typeof position.reward !== "bigint" ||
+                            typeof position.principalWithdrawn !== "boolean" ||
+                            typeof position.rewardClaimed !== "boolean"
+                        ) {
+                            throw new Error(
+                                `Invalid position data for position ${position.id || "unknown"}.`
+                            );
+                        }
+
+                        if (
+                            position.user.toLowerCase() !== walletAddress.toLowerCase()
+                        ) {
+                            throw new Error(
+                                `Position ${position.id} belongs to a different wallet.`
+                            );
+                        }
+                    }
+
+                    const active = summary.positions.filter(position =>
+                        !position.principalWithdrawn ||
+                        !position.rewardClaimed
+                    ).length;
+
+                    report.positionScan.positionCount =
+                        summary.totalPositions;
+
+                    return (
+                        `Wallet: ${shortenAddress(walletAddress)}; ` +
+                        `Loaded positions: ${summary.totalPositions}; ` +
+                        `Active positions: ${active}; ` +
+                        `User staked: ${formatJJS(summary.totalStaked)}; ` +
+                        `Unclaimed rewards: ${formatJJS(summary.totalRewards)}`
+                    );
+                },
+                { timeout: POSITION_TEST_TIMEOUT }
+            );
+        } finally {
+            window.removeEventListener(
+                "josjis:staking-position-scan",
+                onScanProgress
+            );
+        }
     }
 
     async function runWalletDiagnostics(walletModule, contractsModule) {
