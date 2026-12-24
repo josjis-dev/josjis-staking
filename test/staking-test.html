@@ -1,0 +1,636 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0c0914">
+
+    <title>Staking Diagnostics | JosJis</title>
+
+    <style>
+        :root {
+            color-scheme: dark;
+            font-family: Arial, sans-serif;
+            background: #0c0914;
+            color: #f4f0fa;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 24px 16px;
+        }
+
+        main {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .header {
+            margin-bottom: 24px;
+        }
+
+        .label {
+            color: #a78bfa;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+        }
+
+        h1 {
+            margin: 10px 0;
+            font-size: 30px;
+        }
+
+        .muted {
+            color: #a9a1b7;
+            line-height: 1.6;
+        }
+
+        .panel {
+            padding: 20px;
+            margin-bottom: 18px;
+            border: 1px solid #30283e;
+            border-radius: 14px;
+            background: #171220;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        button {
+            min-height: 44px;
+            padding: 10px 18px;
+            border: 0;
+            border-radius: 8px;
+            background: #8b5cf6;
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        button.secondary {
+            border: 1px solid #514464;
+            background: #241c31;
+        }
+
+        button:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        .result {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 13px 0;
+            border-bottom: 1px solid #30283e;
+        }
+
+        .result:last-child {
+            border-bottom: 0;
+        }
+
+        .result-name {
+            font-weight: 700;
+        }
+
+        .result-detail {
+            margin-top: 5px;
+            color: #a9a1b7;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        .status {
+            flex-shrink: 0;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .pass {
+            color: #4ade80;
+        }
+
+        .fail {
+            color: #fb7185;
+        }
+
+        .warning {
+            color: #fbbf24;
+        }
+
+        .summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            margin-top: 16px;
+        }
+
+        .summary strong {
+            display: block;
+            margin-top: 5px;
+            font-size: 24px;
+        }
+
+        pre {
+            max-height: 420px;
+            overflow: auto;
+            padding: 16px;
+            border-radius: 9px;
+            background: #090710;
+            color: #d6cdea;
+            font-size: 12px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        #message {
+            min-height: 20px;
+            margin-top: 12px;
+            color: #a9a1b7;
+            font-size: 13px;
+        }
+
+        @media (max-width: 500px) {
+            h1 {
+                font-size: 25px;
+            }
+
+            .panel {
+                padding: 16px;
+            }
+
+            .actions button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<main>
+    <header class="header">
+        <div class="label">JOSJIS WEB3 ECOSYSTEM</div>
+        <h1>Staking Diagnostics</h1>
+        <p class="muted">
+            Read-only diagnostic tool for JosJis staking
+            on Polygon Mainnet.
+        </p>
+    </header>
+
+    <section class="panel">
+        <h2>Test Controls</h2>
+
+        <p class="muted">
+            Tests inspect configuration and blockchain
+            contract data. No transactions are submitted.
+        </p>
+
+        <div class="actions">
+            <button id="runBtn" type="button">
+                Run Diagnostics
+            </button>
+
+            <button
+                id="copyBtn"
+                class="secondary"
+                type="button"
+                disabled
+            >
+                Copy Report
+            </button>
+        </div>
+
+        <p id="message" aria-live="polite">
+            Ready to run diagnostics.
+        </p>
+    </section>
+
+    <section class="panel">
+        <h2>Test Results</h2>
+
+        <div id="results">
+            <p class="muted">
+                No tests have been executed.
+            </p>
+        </div>
+
+        <div class="summary">
+            <div>
+                <span class="muted">PASS</span>
+                <strong id="passCount" class="pass">0</strong>
+            </div>
+
+            <div>
+                <span class="muted">FAIL</span>
+                <strong id="failCount" class="fail">0</strong>
+            </div>
+
+            <div>
+                <span class="muted">WARNING</span>
+                <strong id="warningCount" class="warning">0</strong>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>Diagnostic Output</h2>
+
+        <pre id="output">Waiting for diagnostics...</pre>
+
+        <div class="actions">
+            <button
+                id="copyOutputBtn"
+                class="secondary"
+                type="button"
+                disabled
+            >
+                Copy Output
+            </button>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>Important Notes</h2>
+
+        <p class="muted">
+            This diagnostic page does not request wallet
+            signatures, approve tokens, stake, withdraw,
+            or claim rewards.
+        </p>
+
+        <p class="muted">
+            Wallet-specific balance and position tests
+            require a separate connected-wallet test.
+        </p>
+    </section>
+</main>
+
+<script type="module">
+    const elements = {
+        run: document.getElementById("runBtn"),
+        copy: document.getElementById("copyBtn"),
+        copyOutput: document.getElementById("copyOutputBtn"),
+        message: document.getElementById("message"),
+        results: document.getElementById("results"),
+        output: document.getElementById("output"),
+        pass: document.getElementById("passCount"),
+        fail: document.getElementById("failCount"),
+        warning: document.getElementById("warningCount")
+    };
+
+    const report = {
+        application: "josjis-staking",
+        startedAt: null,
+        completedAt: null,
+        network: null,
+        contractAddress: null,
+        results: []
+    };
+
+    let running = false;
+
+    function addResult(name, status, detail = "") {
+        const result = {
+            name,
+            status,
+            detail: String(detail)
+        };
+
+        report.results.push(result);
+
+        const row = document.createElement("div");
+        row.className = "result";
+
+        const content = document.createElement("div");
+
+        const title = document.createElement("div");
+        title.className = "result-name";
+        title.textContent = name;
+
+        const description = document.createElement("div");
+        description.className = "result-detail";
+        description.textContent = detail;
+
+        content.append(title, description);
+
+        const badge = document.createElement("span");
+        badge.className = `status ${status.toLowerCase()}`;
+        badge.textContent = status;
+
+        row.append(content, badge);
+        elements.results.appendChild(row);
+
+        updateSummary();
+        updateOutput();
+    }
+
+    function updateSummary() {
+        const count = status => report.results.filter(
+            result => result.status === status
+        ).length;
+
+        elements.pass.textContent = count("PASS");
+        elements.fail.textContent = count("FAIL");
+        elements.warning.textContent = count("WARNING");
+    }
+
+    function updateOutput() {
+        elements.output.textContent = JSON.stringify(
+            report,
+            (_, value) =>
+                typeof value === "bigint"
+                    ? value.toString()
+                    : value,
+            2
+        );
+    }
+
+    async function executeTest(name, callback) {
+        try {
+            const detail = await callback();
+            addResult(name, "PASS", detail || "Test passed.");
+            return true;
+        } catch (error) {
+            const message =
+                error?.shortMessage ||
+                error?.message ||
+                String(error);
+
+            addResult(name, "FAIL", message);
+            return false;
+        }
+    }
+
+    async function copyText(text) {
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const textarea =
+                    document.createElement("textarea");
+
+                textarea.value = text;
+                textarea.style.position = "fixed";
+                textarea.style.opacity = "0";
+
+                document.body.appendChild(textarea);
+                textarea.select();
+
+                const copied =
+                    document.execCommand("copy");
+
+                textarea.remove();
+
+                if (!copied) {
+                    throw new Error("Copy operation failed.");
+                }
+            }
+
+            elements.message.textContent =
+                "Report copied successfully.";
+
+        } catch (error) {
+            elements.message.textContent =
+                `Unable to copy: ${error.message}`;
+        }
+    }
+
+    async function runDiagnostics() {
+        if (running) return;
+
+        running = true;
+
+        elements.run.disabled = true;
+        elements.copy.disabled = true;
+        elements.copyOutput.disabled = true;
+
+        report.startedAt = new Date().toISOString();
+        report.completedAt = null;
+        report.network = null;
+        report.contractAddress = null;
+        report.results = [];
+
+        elements.results.replaceChildren();
+        updateSummary();
+        updateOutput();
+
+        elements.message.textContent =
+            "Running diagnostics...";
+
+        let configModule = null;
+        let contractsModule = null;
+
+        const configPassed = await executeTest(
+            "Central configuration",
+            async () => {
+                configModule = await import(
+                    "../modules/config.js"
+                );
+
+                const { CONFIG } = configModule;
+
+                if (CONFIG.chainId !== 137) {
+                    throw new Error(
+                        "Expected Polygon Mainnet (137)."
+                    );
+                }
+
+                if (
+                    !/^0x[a-fA-F0-9]{40}$/.test(
+                        CONFIG.stakingAddress
+                    )
+                ) {
+                    throw new Error(
+                        "Invalid staking contract address."
+                    );
+                }
+
+                if (
+                    !/^0x[a-fA-F0-9]{40}$/.test(
+                        CONFIG.tokenAddress
+                    )
+                ) {
+                    throw new Error(
+                        "Invalid JJS token address."
+                    );
+                }
+
+                report.network = CONFIG.networkName;
+                report.contractAddress =
+                    CONFIG.stakingAddress;
+
+                return (
+                    `Network: ${CONFIG.networkName}; ` +
+                    `Chain ID: ${CONFIG.chainId}; ` +
+                    `Staking: ${CONFIG.stakingAddress}`
+                );
+            }
+        );
+
+        if (configPassed) {
+            contractsModule = await executeTest(
+                "Staking module loading",
+                async () => {
+                    contractsModule = await import(
+                        "../modules/contracts.js"
+                    );
+
+                    if (
+                        typeof contractsModule
+                            .validateStakingContract !== "function"
+                    ) {
+                        throw new Error(
+                            "Contract validation function unavailable."
+                        );
+                    }
+
+                    return "Contract module loaded successfully.";
+                }
+            ).then(() => contractsModule);
+        }
+
+        if (configPassed && contractsModule) {
+            await executeTest(
+                "Polygon RPC and contract deployment",
+                async () => {
+                    const validation =
+                        await contractsModule
+                            .validateStakingContract();
+
+                    if (!validation.valid) {
+                        throw new Error(
+                            validation.error ||
+                            "Contract validation failed."
+                        );
+                    }
+
+                    if (validation.chainId !== 137) {
+                        throw new Error(
+                            "RPC returned an unexpected chain ID."
+                        );
+                    }
+
+                    return (
+                        `Polygon Mainnet confirmed. ` +
+                        `JJS token: ${validation.stakingTokenAddress}`
+                    );
+                }
+            );
+
+            await executeTest(
+                "Global staking status",
+                async () => {
+                    const status =
+                        await contractsModule.getStakingStatus();
+
+                    if (
+                        typeof status.paused !== "boolean" ||
+                        typeof status.totalStaked !== "bigint" ||
+                        typeof status.availableRewards !== "bigint"
+                    ) {
+                        throw new Error(
+                            "Invalid staking status response."
+                        );
+                    }
+
+                    return (
+                        `Paused: ${status.paused}; ` +
+                        `Total staked (raw): ${status.totalStaked}; ` +
+                        `Available rewards (raw): ${status.availableRewards}`
+                    );
+                }
+            );
+
+            await executeTest(
+                "Default staking duration",
+                async () => {
+                    const { CONFIG, DEFAULT_DURATION } =
+                        configModule;
+
+                    const duration =
+                        await contractsModule.getDurationConfig(
+                            DEFAULT_DURATION
+                        );
+
+                    return (
+                        `Duration: ${DEFAULT_DURATION} seconds; ` +
+                        `Enabled: ${duration.enabled}; ` +
+                        `Reward BPS: ${duration.rewardBps}`
+                    );
+                }
+            );
+
+        } else {
+            addResult(
+                "Blockchain contract tests",
+                "WARNING",
+                "Skipped because central configuration or contract module failed."
+            );
+        }
+
+        if (window.ethereum) {
+            addResult(
+                "Browser wallet provider",
+                "PASS",
+                "An injected wallet provider is available. No connection was requested."
+            );
+        } else {
+            addResult(
+                "Browser wallet provider",
+                "WARNING",
+                "No injected wallet detected. This does not affect read-only RPC tests."
+            );
+        }
+
+        report.completedAt = new Date().toISOString();
+
+        updateOutput();
+
+        elements.copy.disabled = false;
+        elements.copyOutput.disabled = false;
+        elements.run.disabled = false;
+
+        const failures = report.results.filter(
+            item => item.status === "FAIL"
+        ).length;
+
+        elements.message.textContent = failures
+            ? `Diagnostics completed with ${failures} failure(s).`
+            : "Diagnostics completed.";
+
+        running = false;
+    }
+
+    elements.run.addEventListener(
+        "click",
+        runDiagnostics
+    );
+
+    elements.copy.addEventListener(
+        "click",
+        () => copyText(
+            JSON.stringify(report, null, 2)
+        )
+    );
+
+    elements.copyOutput.addEventListener(
+        "click",
+        () => copyText(elements.output.textContent)
+    );
+</script>
+</body>
+</html>
