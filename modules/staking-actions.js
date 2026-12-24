@@ -1,4 +1,29 @@
 
+/**
+ * ============================================================
+ * PROJECT: josjis
+ * MODULE: STAKING ACTIONS
+ * FILE: modules/staking-actions.js
+ * ============================================================
+ *
+ * PURPOSE:
+ * Handles JJS staking transactions on Polygon.
+ *
+ * RESPONSIBILITIES:
+ * - Read wallet staking status.
+ * - Approve JJS token spending.
+ * - Create staking positions.
+ * - Withdraw staking principal.
+ * - Claim staking rewards.
+ * - Validate wallet, network, and transaction state.
+ *
+ * ============================================================
+ */
+
+// ============================================================
+// 1. LOAD CENTRAL CONFIGURATION
+// ============================================================
+
 import {
     configReady,
     getConfig
@@ -8,9 +33,12 @@ await configReady;
 
 const APP_CONFIG = getConfig();
 
+const ETHERS_SOURCE =
+    APP_CONFIG?.dependencies?.ethers?.source;
+
 if (
-    typeof APP_CONFIG?.dependencies?.ethers?.source !== "string" ||
-    !APP_CONFIG.dependencies.ethers.source.trim()
+    typeof ETHERS_SOURCE !== "string" ||
+    !ETHERS_SOURCE.startsWith("https://")
 ) {
     throw new Error(
         "Central ethers dependency configuration is unavailable."
@@ -18,16 +46,12 @@ if (
 }
 
 const {
-    Contract,
     Interface,
     parseUnits,
     formatUnits
-} = await import(
-    APP_CONFIG.dependencies.ethers.source
-);
+} = await import(ETHERS_SOURCE);
 
 if (
-    typeof Contract !== "function" ||
     typeof Interface !== "function" ||
     typeof parseUnits !== "function" ||
     typeof formatUnits !== "function"
@@ -36,6 +60,10 @@ if (
         "Required ethers functions are unavailable."
     );
 }
+
+// ============================================================
+// 2. IMPORT MODULES
+// ============================================================
 
 import {
     CONFIG,
@@ -61,14 +89,19 @@ import {
 } from "./wallet.js";
 
 // ============================================================
-// 1. INITIALIZATION
+// 3. INITIALIZATION
 // ============================================================
 
 const tokenInterface = new Interface(TOKEN_ABI);
 
+const stakingInterface = new Interface(STAKING_ABI);
+
+const CHAIN_ID = Number(CONFIG.chainId);
+const DECIMALS = Number(CONFIG.decimals);
+
 if (
-    !Number.isSafeInteger(Number(CONFIG.chainId)) ||
-    Number(CONFIG.chainId) <= 0
+    !Number.isSafeInteger(CHAIN_ID) ||
+    CHAIN_ID <= 0
 ) {
     throw new Error(
         "Invalid staking network configuration."
@@ -76,9 +109,9 @@ if (
 }
 
 if (
-    !Number.isInteger(Number(CONFIG.decimals)) ||
-    Number(CONFIG.decimals) < 0 ||
-    Number(CONFIG.decimals) > 255
+    !Number.isSafeInteger(DECIMALS) ||
+    DECIMALS < 0 ||
+    DECIMALS > 255
 ) {
     throw new Error(
         "Invalid JJS token decimal configuration."
@@ -96,9 +129,83 @@ if (
     );
 }
 
+if (
+    !/^0x[a-fA-F0-9]{40}$/.test(CONFIG.tokenAddress) ||
+    !/^0x[a-fA-F0-9]{40}$/.test(CONFIG.stakingAddress)
+) {
+    throw new Error(
+        "Invalid staking contract address configuration."
+    );
+}
+
 // ============================================================
-// 2. ERROR SERIALIZATION
+// 4. ERROR UTILITIES
 // ============================================================
+
+function getErrorMessage(error) {
+    const visited = new Set();
+
+    function findMessage(value, depth = 0) {
+        if (
+            value === null ||
+            value === undefined ||
+            depth > 5
+        ) {
+            return null;
+        }
+
+        if (typeof value === "string") {
+            return value.trim() || null;
+        }
+
+        if (typeof value !== "object") {
+            return null;
+        }
+
+        if (visited.has(value)) {
+            return null;
+        }
+
+        visited.add(value);
+
+        for (const field of [
+            "shortMessage",
+            "reason",
+            "message"
+        ]) {
+            if (
+                typeof value[field] === "string" &&
+                value[field].trim()
+            ) {
+                return value[field].trim();
+            }
+        }
+
+        for (const field of [
+            "error",
+            "info",
+            "cause",
+            "data",
+            "response"
+        ]) {
+            const result = findMessage(
+                value[field],
+                depth + 1
+            );
+
+            if (result) {
+                return result;
+            }
+        }
+
+        return null;
+    }
+
+    return (
+        findMessage(error) ||
+        "An unexpected error occurred."
+    );
+}
 
 function serializeError(error) {
     const seen = new WeakSet();
@@ -161,7 +268,6 @@ function serializeError(error) {
             "statusText",
             "body",
             "response",
-            "requestBody",
             "transaction",
             "args"
         ]) {
@@ -182,27 +288,30 @@ function serializeError(error) {
 
     try {
         return JSON.stringify(clean(error));
-    } catch (serializationError) {
+    } catch {
         return JSON.stringify({
-            message: error?.message || String(error),
-            serializationError:
-                serializationError?.message ||
-                String(serializationError)
+            message: getErrorMessage(error)
         });
     }
 }
 
-function getErrorMessage(error) {
-    return (
-        error?.shortMessage ||
-        error?.reason ||
-        error?.message ||
-        String(error)
+function throwActionError(action, stage, error) {
+    console.error(
+        `[JJS ${action}]`,
+        {
+            stage,
+            timestamp: new Date().toISOString(),
+            error: serializeError(error)
+        }
+    );
+
+    throw new Error(
+        `${action} FAILED [${stage}]: ${getErrorMessage(error)}`
     );
 }
 
 // ============================================================
-// 3. INPUT VALIDATION
+// 5. INPUT VALIDATION
 // ============================================================
 
 function validateAmount(amount) {
@@ -225,16 +334,22 @@ function validateAmount(amount) {
     }
 
     const value = String(amount).trim();
-    const decimals = Number(CONFIG.decimals);
 
-    if (!value || value.length > 100) {
+    if (
+        !value ||
+        value.length > 100
+    ) {
         throw new Error(
             "Enter a valid JJS amount."
         );
     }
 
+    const fractionPattern = DECIMALS > 0
+        ? `(?:\\.\\d{1,${DECIMALS}})?`
+        : "";
+
     const pattern = new RegExp(
-        `^\\d+(\\.\\d{1,${decimals}})?$`
+        `^\\d+${fractionPattern}$`
     );
 
     if (!pattern.test(value)) {
@@ -245,7 +360,7 @@ function validateAmount(amount) {
 
     const parsedAmount = parseUnits(
         value,
-        decimals
+        DECIMALS
     );
 
     if (parsedAmount <= 0n) {
@@ -258,73 +373,65 @@ function validateAmount(amount) {
 }
 
 function validatePositionId(positionId) {
-    let id;
-
     try {
         if (
             typeof positionId === "number" &&
             !Number.isSafeInteger(positionId)
         ) {
-            throw new Error("Unsafe position ID.");
+            throw new Error();
         }
 
         if (
             typeof positionId === "string" &&
             !/^\d+$/.test(positionId)
         ) {
-            throw new Error("Invalid position ID.");
+            throw new Error();
         }
 
-        id = BigInt(positionId);
+        const id = BigInt(positionId);
+
+        if (id <= 0n) {
+            throw new Error();
+        }
+
+        return id;
 
     } catch {
         throw new Error(
             "Invalid staking position ID."
         );
     }
-
-    if (id <= 0n) {
-        throw new Error(
-            "Position ID must be greater than zero."
-        );
-    }
-
-    return id;
 }
 
 function validateDuration(duration) {
-    let result;
-
     try {
         if (
             typeof duration === "number" &&
             !Number.isSafeInteger(duration)
         ) {
-            throw new Error("Unsafe duration.");
+            throw new Error();
         }
 
         if (
             typeof duration === "string" &&
             !/^\d+$/.test(duration)
         ) {
-            throw new Error("Invalid duration.");
+            throw new Error();
         }
 
-        result = BigInt(duration);
+        const result = BigInt(duration);
+
+        if (result <= 0n) {
+            throw new Error();
+        }
+
+        return result;
 
     } catch {
         throw new Error(
             "Invalid staking duration."
         );
     }
-
-    if (result <= 0n) {
-        throw new Error(
-            "Staking duration must be greater than zero."
-        );
-    }
-
-    return result;
 }
 
 function validateWalletAddress(address) {
@@ -340,8 +447,48 @@ function validateWalletAddress(address) {
     return address;
 }
 
+function extractRawAmount(result, label) {
+    if (
+        !result ||
+        typeof result !== "object"
+    ) {
+        throw new Error(
+            `Invalid ${label} response from JosJis Core.`
+        );
+    }
+
+    const raw = result.raw;
+
+    if (
+        typeof raw !== "bigint" &&
+        !(
+            typeof raw === "string" &&
+            /^\d+$/.test(raw)
+        )
+    ) {
+        throw new Error(
+            `Invalid ${label} amount from JosJis Core.`
+        );
+    }
+
+    return BigInt(raw);
+}
+
+function validateTransactionHash(hash) {
+    if (
+        typeof hash !== "string" ||
+        !/^0x[a-fA-F0-9]{64}$/.test(hash)
+    ) {
+        throw new Error(
+            "Wallet returned an invalid transaction hash."
+        );
+    }
+
+    return hash;
+}
+
 // ============================================================
-// 4. RPC READ HELPERS
+// 6. RPC READ HELPERS
 // ============================================================
 
 async function readStaking(callback) {
@@ -355,13 +502,16 @@ async function readStaking(callback) {
         const network = await provider.getNetwork();
 
         if (
-            Number(network.chainId) !==
-            Number(CONFIG.chainId)
+            Number(network.chainId) !== CHAIN_ID
         ) {
             throw new Error(
                 "Read RPC is connected to the wrong network."
             );
         }
+
+        const { Contract } = await import(
+            ETHERS_SOURCE
+        );
 
         const contract = new Contract(
             CONFIG.stakingAddress,
@@ -379,8 +529,7 @@ async function validateReadNetwork() {
     );
 
     if (
-        Number(network.chainId) !==
-        Number(CONFIG.chainId)
+        Number(network.chainId) !== CHAIN_ID
     ) {
         throw new Error(
             `Wrong read RPC network: ${network.chainId}`
@@ -390,16 +539,15 @@ async function validateReadNetwork() {
     return network;
 }
 
-async function getContractCode(address) {
-    return RPC.rpcRequest(
+async function checkContractCode(address, label) {
+    const code = await RPC.rpcRequest(
         provider => provider.getCode(address)
     );
-}
 
-async function checkContractCode(address, label) {
-    const code = await getContractCode(address);
-
-    if (!code || code === "0x") {
+    if (
+        !code ||
+        code === "0x"
+    ) {
         throw new Error(
             `${label} contract code not found.`
         );
@@ -409,10 +557,12 @@ async function checkContractCode(address, label) {
 }
 
 // ============================================================
-// 5. WALLET VALIDATION
+// 7. WALLET VALIDATION
 // ============================================================
 
-async function validateWalletContext(expectedAddress = null) {
+async function validateWalletContext(
+    expectedAddress = null
+) {
     const walletProvider = getWalletProvider();
 
     if (
@@ -448,7 +598,7 @@ async function validateWalletContext(expectedAddress = null) {
         );
     }
 
-    if (actualChainId !== Number(CONFIG.chainId)) {
+    if (actualChainId !== CHAIN_ID) {
         throw new Error(
             "Wallet is not connected to Polygon Mainnet."
         );
@@ -456,21 +606,20 @@ async function validateWalletContext(expectedAddress = null) {
 
     if (
         !Array.isArray(accounts) ||
-        accounts.length === 0 ||
-        typeof accounts[0] !== "string"
+        accounts.length === 0
     ) {
         throw new Error(
             "No connected wallet account found."
         );
     }
 
-    const activeAddress = validateWalletAddress(
+    const address = validateWalletAddress(
         accounts[0]
     );
 
     if (
         expectedAddress &&
-        activeAddress.toLowerCase() !==
+        address.toLowerCase() !==
         expectedAddress.toLowerCase()
     ) {
         throw new Error(
@@ -480,26 +629,19 @@ async function validateWalletContext(expectedAddress = null) {
 
     return {
         provider: walletProvider,
-        address: activeAddress,
+        address,
         chainId: actualChainId
     };
 }
 
 // ============================================================
-// 6. TRANSACTION CONFIRMATION
+// 8. TRANSACTION CONFIRMATION
 // ============================================================
 
 async function waitForTransaction(transaction) {
-    const hash = transaction?.hash;
-
-    if (
-        typeof hash !== "string" ||
-        !/^0x[a-fA-F0-9]{64}$/.test(hash)
-    ) {
-        throw new Error(
-            "Wallet did not return a valid transaction hash."
-        );
-    }
+    const hash = validateTransactionHash(
+        transaction?.hash
+    );
 
     const provider = await RPC.getHealthyProvider();
 
@@ -534,14 +676,43 @@ async function waitForTransaction(transaction) {
 }
 
 // ============================================================
-// 7. WALLET STATUS
+// 9. READ JJS BALANCE AND ALLOWANCE
+// ============================================================
+
+async function readJJSBalance(address) {
+    const result = await Token.getTokenBalance(
+        "JJS",
+        address
+    );
+
+    return extractRawAmount(
+        result,
+        "JJS balance"
+    );
+}
+
+async function readJJSAllowance(address) {
+    const result = await Token.getAllowance(
+        "JJS",
+        address,
+        CONFIG.stakingAddress
+    );
+
+    return extractRawAmount(
+        result,
+        "JJS allowance"
+    );
+}
+
+// ============================================================
+// 10. WALLET STATUS
 // ============================================================
 
 export async function getJJSWalletStatus() {
     let stage = "START";
 
     try {
-        stage = "GET_WALLET_SIGNER";
+        stage = "GET_SIGNER";
 
         const {
             signer,
@@ -556,13 +727,13 @@ export async function getJJSWalletStatus() {
 
         validateWalletAddress(address);
 
-        stage = "CHECK_WALLET_CONTEXT";
+        stage = "VALIDATE_WALLET";
 
         const wallet = await validateWalletContext(
             address
         );
 
-        stage = "CHECK_READ_NETWORK";
+        stage = "VALIDATE_READ_NETWORK";
 
         const network = await validateReadNetwork();
 
@@ -582,22 +753,11 @@ export async function getJJSWalletStatus() {
 
         stage = "READ_BALANCE";
 
-        const balanceResult = await Token.getTokenBalance(
-            "JJS",
-            address
-        );
-
-        const balance = BigInt(balanceResult.raw);
+        const balance = await readJJSBalance(address);
 
         stage = "READ_ALLOWANCE";
 
-        const allowanceResult = await Token.getAllowance(
-            "JJS",
-            address,
-            CONFIG.stakingAddress
-        );
-
-        const allowance = BigInt(allowanceResult.raw);
+        const allowance = await readJJSAllowance(address);
 
         return {
             address,
@@ -607,11 +767,11 @@ export async function getJJSWalletStatus() {
             allowance,
             formattedBalance: formatUnits(
                 balance,
-                CONFIG.decimals
+                DECIMALS
             ),
             formattedAllowance: formatUnits(
                 allowance,
-                CONFIG.decimals
+                DECIMALS
             ),
             hasBalance: balance > 0n,
             hasAllowance: allowance > 0n,
@@ -623,22 +783,16 @@ export async function getJJSWalletStatus() {
         };
 
     } catch (error) {
-        console.error(
-            "[JJS WALLET STATUS]",
-            {
-                stage,
-                error: serializeError(error)
-            }
-        );
-
-        throw new Error(
-            `JJS diagnostic failed at ${stage}: ${getErrorMessage(error)}`
+        throwActionError(
+            "WALLET STATUS",
+            stage,
+            error
         );
     }
 }
 
 // ============================================================
-// 8. APPROVE JJS
+// 11. APPROVE JJS
 // ============================================================
 
 export async function approveJJS(amount) {
@@ -664,21 +818,14 @@ export async function approveJJS(amount) {
 
         await validateWalletContext(address);
 
-        stage = "CHECK_READ_NETWORK";
+        stage = "VALIDATE_READ_NETWORK";
 
         await validateReadNetwork();
 
         stage = "READ_ALLOWANCE";
 
-        const allowanceResult = await Token.getAllowance(
-            "JJS",
-            address,
-            CONFIG.stakingAddress
-        );
-
-        const currentAllowance = BigInt(
-            allowanceResult.raw
-        );
+        const currentAllowance =
+            await readJJSAllowance(address);
 
         if (currentAllowance >= parsedAmount) {
             return {
@@ -687,7 +834,7 @@ export async function approveJJS(amount) {
                 allowance: currentAllowance,
                 formattedAllowance: formatUnits(
                     currentAllowance,
-                    CONFIG.decimals
+                    DECIMALS
                 )
             };
         }
@@ -699,15 +846,16 @@ export async function approveJJS(amount) {
             "JJS token"
         );
 
-        stage = "ESTIMATE_APPROVE_GAS";
+        stage = "ESTIMATE_APPROVAL_GAS";
 
-        const approveData = tokenInterface.encodeFunctionData(
-            "approve",
-            [
-                CONFIG.stakingAddress,
-                parsedAmount
-            ]
-        );
+        const approveData =
+            tokenInterface.encodeFunctionData(
+                "approve",
+                [
+                    CONFIG.stakingAddress,
+                    parsedAmount
+                ]
+            );
 
         const estimatedGas = await RPC.rpcRequest(
             provider => provider.estimateGas({
@@ -724,13 +872,13 @@ export async function approveJJS(amount) {
             );
         }
 
-        stage = "VALIDATE_WALLET_BEFORE_APPROVAL";
+        stage = "REVALIDATE_WALLET";
 
         await validateWalletContext(address);
 
-        stage = "SEND_APPROVE_TO_WALLET";
+        stage = "SEND_APPROVAL";
 
-        const approvalTransaction =
+        const transaction =
             await Transaction.approveToken(
                 "JJS",
                 CONFIG.stakingAddress,
@@ -740,21 +888,13 @@ export async function approveJJS(amount) {
         stage = "WAIT_APPROVAL_CONFIRMATION";
 
         const receipt = await waitForTransaction(
-            approvalTransaction
+            transaction
         );
 
         stage = "VERIFY_ALLOWANCE";
 
-        const updatedAllowanceResult =
-            await Token.getAllowance(
-                "JJS",
-                address,
-                CONFIG.stakingAddress
-            );
-
-        const updatedAllowance = BigInt(
-            updatedAllowanceResult.raw
-        );
+        const updatedAllowance =
+            await readJJSAllowance(address);
 
         if (updatedAllowance < parsedAmount) {
             throw new Error(
@@ -765,37 +905,55 @@ export async function approveJJS(amount) {
         return {
             approved: true,
             alreadyApproved: false,
-            transactionHash: approvalTransaction.hash,
+            transactionHash: transaction.hash,
             allowance: updatedAllowance,
             formattedAllowance: formatUnits(
                 updatedAllowance,
-                CONFIG.decimals
+                DECIMALS
             ),
             estimatedGas,
             receipt
         };
 
     } catch (error) {
-        console.error(
-            "[JJS APPROVE DIAGNOSTIC]",
-            {
-                stage,
-                timestamp: new Date().toISOString(),
-                tokenAddress: CONFIG.tokenAddress,
-                stakingAddress: CONFIG.stakingAddress,
-                chainId: CONFIG.chainId,
-                error: serializeError(error)
-            }
-        );
-
-        throw new Error(
-            `APPROVE FAILED [${stage}]: ${getErrorMessage(error)}`
+        throwActionError(
+            "APPROVE",
+            stage,
+            error
         );
     }
 }
 
 // ============================================================
-// 9. STAKE JJS
+// 12. READ STAKING DURATION
+// ============================================================
+
+async function getEnabledDuration(duration) {
+    const result = await readStaking(
+        contract =>
+            contract.durationConfigs(duration)
+    );
+
+    if (
+        !result ||
+        typeof result !== "object"
+    ) {
+        throw new Error(
+            "Invalid staking duration configuration."
+        );
+    }
+
+    if (result.enabled !== true) {
+        throw new Error(
+            "This staking duration is not enabled."
+        );
+    }
+
+    return result;
+}
+
+// ============================================================
+// 13. STAKE JJS
 // ============================================================
 
 export async function stakeJJS(amount, duration) {
@@ -822,21 +980,15 @@ export async function stakeJJS(amount, duration) {
 
         await validateWalletContext(address);
 
-        stage = "CHECK_READ_NETWORK";
+        stage = "VALIDATE_READ_NETWORK";
 
         await validateReadNetwork();
 
         stage = "CHECK_ALLOWANCE";
 
-        const allowanceResult = await Token.getAllowance(
-            "JJS",
-            address,
-            CONFIG.stakingAddress
-        );
+        const allowance = await readJJSAllowance(address);
 
-        if (
-            BigInt(allowanceResult.raw) < parsedAmount
-        ) {
+        if (allowance < parsedAmount) {
             throw new Error(
                 "Insufficient JJS allowance. Approve JJS before staking."
             );
@@ -844,19 +996,7 @@ export async function stakeJJS(amount, duration) {
 
         stage = "CHECK_DURATION";
 
-        const durationConfig = await readStaking(
-            contract =>
-                contract.durationConfigs(parsedDuration)
-        );
-
-        if (
-            !durationConfig ||
-            durationConfig.enabled !== true
-        ) {
-            throw new Error(
-                "This staking duration is not enabled."
-            );
-        }
+        await getEnabledDuration(parsedDuration);
 
         stage = "CHECK_STAKING_STATUS";
 
@@ -871,7 +1011,17 @@ export async function stakeJJS(amount, duration) {
             );
         }
 
-        stage = "VALIDATE_WALLET_BEFORE_STAKE";
+        stage = "CHECK_TOKEN_BALANCE";
+
+        const balance = await readJJSBalance(address);
+
+        if (balance < parsedAmount) {
+            throw new Error(
+                "Insufficient JJS balance."
+            );
+        }
+
+        stage = "REVALIDATE_WALLET";
 
         await validateWalletContext(address);
 
@@ -888,23 +1038,46 @@ export async function stakeJJS(amount, duration) {
             transaction
         );
 
+        stage = "READ_POSITION_ID";
+
         let positionId = null;
 
-        for (const log of receipt.logs) {
+        for (const log of receipt.logs || []) {
             try {
                 const parsedLog =
-                    stakingContract.interface.parseLog(log);
+                    stakingInterface.parseLog({
+                        topics: log.topics,
+                        data: log.data
+                    });
+
+                if (parsedLog?.name !== "Staked") {
+                    continue;
+                }
+
+                const eventAddress =
+                    parsedLog.args.user ??
+                    parsedLog.args[0];
 
                 if (
-                    parsedLog?.name === "Staked" &&
-                    parsedLog.args.user.toLowerCase() ===
+                    typeof eventAddress !== "string" ||
+                    eventAddress.toLowerCase() !==
                     address.toLowerCase()
                 ) {
-                    positionId = parsedLog.args.id;
+                    continue;
+                }
+
+                const eventId =
+                    parsedLog.args.id ??
+                    parsedLog.args.positionId ??
+                    parsedLog.args[1];
+
+                if (eventId !== undefined) {
+                    positionId = BigInt(eventId);
                     break;
                 }
+
             } catch {
-                // Ignore logs from other contracts.
+                continue;
             }
         }
 
@@ -916,22 +1089,52 @@ export async function stakeJJS(amount, duration) {
         };
 
     } catch (error) {
-        console.error(
-            "[JJS STAKE]",
-            {
-                stage,
-                error: serializeError(error)
-            }
-        );
-
-        throw new Error(
-            `STAKE FAILED [${stage}]: ${getErrorMessage(error)}`
+        throwActionError(
+            "STAKE",
+            stage,
+            error
         );
     }
 }
 
 // ============================================================
-// 10. WITHDRAW PRINCIPAL
+// 14. READ POSITION FOR ACTION VALIDATION
+// ============================================================
+
+async function getPositionForAction(positionId) {
+    const id = validatePositionId(positionId);
+
+    const position = await readStaking(
+        contract =>
+            contract.positions(id)
+    );
+
+    if (
+        !position ||
+        typeof position.user !== "string"
+    ) {
+        throw new Error(
+            "Invalid staking position response."
+        );
+    }
+
+    return {
+        id,
+        user: position.user,
+        amount: BigInt(position.amount),
+        reward: BigInt(position.reward),
+        unlockTime: BigInt(position.unlockTime),
+        principalWithdrawn: Boolean(
+            position.principalWithdrawn
+        ),
+        rewardClaimed: Boolean(
+            position.rewardClaimed
+        )
+    };
+}
+
+// ============================================================
+// 15. WITHDRAW PRINCIPAL
 // ============================================================
 
 export async function withdrawPrincipal(positionId) {
@@ -957,20 +1160,15 @@ export async function withdrawPrincipal(positionId) {
 
         await validateWalletContext(address);
 
-        stage = "CHECK_READ_NETWORK";
+        stage = "VALIDATE_READ_NETWORK";
 
         await validateReadNetwork();
 
         stage = "READ_POSITION";
 
-        const position = await readStaking(
-            contract =>
-                contract.positions(id)
-        );
+        const position = await getPositionForAction(id);
 
         if (
-            !position ||
-            typeof position.user !== "string" ||
             position.user.toLowerCase() !==
             address.toLowerCase()
         ) {
@@ -989,15 +1187,13 @@ export async function withdrawPrincipal(positionId) {
             Math.floor(Date.now() / 1000)
         );
 
-        if (
-            currentTime < BigInt(position.unlockTime)
-        ) {
+        if (currentTime < position.unlockTime) {
             throw new Error(
                 "Staking lock period has not ended."
             );
         }
 
-        stage = "VALIDATE_WALLET_BEFORE_WITHDRAW";
+        stage = "REVALIDATE_WALLET";
 
         await validateWalletContext(address);
 
@@ -1020,22 +1216,16 @@ export async function withdrawPrincipal(positionId) {
         };
 
     } catch (error) {
-        console.error(
-            "[JJS WITHDRAW]",
-            {
-                stage,
-                error: serializeError(error)
-            }
-        );
-
-        throw new Error(
-            `WITHDRAW FAILED [${stage}]: ${getErrorMessage(error)}`
+        throwActionError(
+            "WITHDRAW",
+            stage,
+            error
         );
     }
 }
 
 // ============================================================
-// 11. CLAIM REWARD
+// 16. CLAIM REWARD
 // ============================================================
 
 export async function claimReward(positionId) {
@@ -1061,20 +1251,15 @@ export async function claimReward(positionId) {
 
         await validateWalletContext(address);
 
-        stage = "CHECK_READ_NETWORK";
+        stage = "VALIDATE_READ_NETWORK";
 
         await validateReadNetwork();
 
         stage = "READ_POSITION";
 
-        const position = await readStaking(
-            contract =>
-                contract.positions(id)
-        );
+        const position = await getPositionForAction(id);
 
         if (
-            !position ||
-            typeof position.user !== "string" ||
             position.user.toLowerCase() !==
             address.toLowerCase()
         ) {
@@ -1089,13 +1274,13 @@ export async function claimReward(positionId) {
             );
         }
 
-        if (BigInt(position.reward) <= 0n) {
+        if (position.reward <= 0n) {
             throw new Error(
                 "This position has no reward to claim."
             );
         }
 
-        stage = "VALIDATE_WALLET_BEFORE_CLAIM";
+        stage = "REVALIDATE_WALLET";
 
         await validateWalletContext(address);
 
@@ -1118,16 +1303,10 @@ export async function claimReward(positionId) {
         };
 
     } catch (error) {
-        console.error(
-            "[JJS CLAIM]",
-            {
-                stage,
-                error: serializeError(error)
-            }
-        );
-
-        throw new Error(
-            `CLAIM FAILED [${stage}]: ${getErrorMessage(error)}`
+        throwActionError(
+            "CLAIM",
+            stage,
+            error
         );
     }
 }
