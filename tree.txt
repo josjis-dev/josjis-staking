@@ -29,6 +29,7 @@ josjis-staking/
 │   └── wallet.js
 ├── test/
 │   └── staking-test.html
+├── 404.html
 ├── CNAME
 ├── index.html
 ├── index.js
