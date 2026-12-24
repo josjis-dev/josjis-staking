@@ -19,18 +19,22 @@ import {
     isValidAddress
 } from "./helpers.js";
 
-const MAX_RPC_LOG_BLOCK_RANGE = 100;
+const MIN_RPC_LOG_BLOCK_RANGE = 100;
+const MAX_CONFIGURED_LOG_BLOCK_RANGE = 10000;
 
 const CONFIGURED_EVENT_SCAN_CHUNK_SIZE = Number(
     CONFIG.logChunkSize
 );
 
-const EVENT_SCAN_CHUNK_SIZE = Math.min(
-    MAX_RPC_LOG_BLOCK_RANGE,
-    Number.isSafeInteger(CONFIGURED_EVENT_SCAN_CHUNK_SIZE) &&
-    CONFIGURED_EVENT_SCAN_CHUNK_SIZE > 0
-        ? CONFIGURED_EVENT_SCAN_CHUNK_SIZE
-        : MAX_RPC_LOG_BLOCK_RANGE
+const EVENT_SCAN_CHUNK_SIZE = Math.max(
+    MIN_RPC_LOG_BLOCK_RANGE,
+    Math.min(
+        MAX_CONFIGURED_LOG_BLOCK_RANGE,
+        Number.isSafeInteger(CONFIGURED_EVENT_SCAN_CHUNK_SIZE) &&
+        CONFIGURED_EVENT_SCAN_CHUNK_SIZE > 0
+            ? CONFIGURED_EVENT_SCAN_CHUNK_SIZE
+            : MIN_RPC_LOG_BLOCK_RANGE
+    )
 );
 
 const DEFAULT_FROM_BLOCK = Number(CONFIG.deploymentBlock);
@@ -45,7 +49,7 @@ const CONFIGURED_SCAN_CONCURRENCY = Number(
 );
 
 const EVENT_SCAN_CONCURRENCY = Math.min(
-    3,
+    4,
     Math.max(
         1,
         Number.isSafeInteger(CONFIGURED_SCAN_CONCURRENCY) &&
@@ -67,7 +71,7 @@ const CACHE_DURATION = Math.max(
 
 const CHAIN_ID = Number(CONFIG.chainId);
 const CACHE_STORAGE_KEY = "josjis_staking_positions";
-const CACHE_SCHEMA_VERSION = 3;
+const CACHE_SCHEMA_VERSION = 4;
 
 if (
     !Number.isSafeInteger(DEFAULT_FROM_BLOCK) ||
@@ -333,10 +337,10 @@ async function scanStakedEvents(
 ) {
     if (
         toBlock < fromBlock ||
-        toBlock - fromBlock + 1 > MAX_RPC_LOG_BLOCK_RANGE
+        toBlock - fromBlock + 1 > EVENT_SCAN_CHUNK_SIZE
     ) {
         throw new Error(
-            `Invalid RPC log range: ${fromBlock}-${toBlock}. Maximum range is ${MAX_RPC_LOG_BLOCK_RANGE} blocks.`
+            `Invalid RPC log range: ${fromBlock}-${toBlock}.`
         );
     }
 
@@ -360,18 +364,35 @@ async function scanStakedEvents(
     });
 }
 
-function createBlockRanges(fromBlock, latestBlock) {
+function isLogRangeLimitError(error) {
+    const message = [
+        error?.shortMessage,
+        error?.message,
+        error?.info?.error?.message,
+        error?.info?.responseBody
+    ]
+        .filter(Boolean)
+        .join(" ");
+
+    return /block range|range.{0,50}(limit|large|exceed)|too many (results|logs)|query returned more|response size|limit exceeded|eth_getlogs|server response 400|invalid params/i.test(message);
+}
+
+function createBlockRanges(
+    fromBlock,
+    latestBlock,
+    chunkSize
+) {
     const ranges = [];
 
     for (
         let start = fromBlock;
         start <= latestBlock;
-        start += EVENT_SCAN_CHUNK_SIZE
+        start += chunkSize
     ) {
         ranges.push({
             fromBlock: start,
             toBlock: Math.min(
-                start + EVENT_SCAN_CHUNK_SIZE - 1,
+                start + chunkSize - 1,
                 latestBlock
             )
         });
@@ -380,29 +401,54 @@ function createBlockRanges(fromBlock, latestBlock) {
     return ranges;
 }
 
+function persistPositionCache(
+    cacheKey,
+    positionIds,
+    scannedThroughBlock
+) {
+    const sortedIds = Array.from(positionIds)
+        .map(id => BigInt(id))
+        .sort((a, b) =>
+            a < b ? -1 : a > b ? 1 : 0
+        );
+
+    const cacheEntry = {
+        schemaVersion: CACHE_SCHEMA_VERSION,
+        ids: sortedIds.map(id => id.toString()),
+        latestBlock: scannedThroughBlock,
+        timestamp: Date.now()
+    };
+
+    positionIdsCache.set(cacheKey, cacheEntry);
+    writePersistentCache(cacheKey, cacheEntry);
+
+    return sortedIds;
+}
+
 async function scanPositionRange(
     walletAddress,
     fromBlock,
     latestBlock,
-    positionIds
+    positionIds,
+    cacheKey
 ) {
     if (fromBlock > latestBlock) {
         return;
     }
 
-    const ranges = createBlockRanges(
-        fromBlock,
-        latestBlock
-    );
+    let effectiveChunkSize = EVENT_SCAN_CHUNK_SIZE;
+    let nextBlock = fromBlock;
 
-    for (
-        let index = 0;
-        index < ranges.length;
-        index += EVENT_SCAN_CONCURRENCY
-    ) {
+    while (nextBlock <= latestBlock) {
+        const ranges = createBlockRanges(
+            nextBlock,
+            latestBlock,
+            effectiveChunkSize
+        );
+
         const batch = ranges.slice(
-            index,
-            index + EVENT_SCAN_CONCURRENCY
+            0,
+            EVENT_SCAN_CONCURRENCY
         );
 
         const results = await Promise.allSettled(
@@ -418,32 +464,37 @@ async function scanPositionRange(
         const failedRanges = [];
 
         for (let i = 0; i < results.length; i++) {
-            const result = results[i];
-            const range = batch[i];
-
-            if (result.status === "rejected") {
+            if (results[i].status === "rejected") {
                 failedRanges.push({
-                    range,
-                    error: result.reason
+                    range: batch[i],
+                    error: results[i].reason
                 });
-
-                continue;
-            }
-
-            for (const event of result.value) {
-                const positionId =
-                    event.args?.id ??
-                    event.args?.[0];
-
-                if (positionId !== undefined) {
-                    positionIds.add(
-                        BigInt(positionId).toString()
-                    );
-                }
             }
         }
 
         if (failedRanges.length > 0) {
+            const canReduceRange = (
+                effectiveChunkSize > MIN_RPC_LOG_BLOCK_RANGE &&
+                failedRanges.every(item =>
+                    isLogRangeLimitError(item.error)
+                )
+            );
+
+            if (canReduceRange) {
+                const previousChunkSize = effectiveChunkSize;
+
+                effectiveChunkSize = Math.max(
+                    MIN_RPC_LOG_BLOCK_RANGE,
+                    Math.floor(effectiveChunkSize / 2)
+                );
+
+                console.warn(
+                    `[Staking Positions] RPC log range reduced from ${previousChunkSize} to ${effectiveChunkSize} blocks.`
+                );
+
+                continue;
+            }
+
             const details = failedRanges.map(item => {
                 const message =
                     item.error?.shortMessage ||
@@ -459,6 +510,28 @@ async function scanPositionRange(
                 `Failed to scan ${failedRanges.length} RPC block range(s). ${details.join(" | ")}`
             );
         }
+
+        for (const result of results) {
+            for (const event of result.value) {
+                const positionId =
+                    event.args?.id ??
+                    event.args?.[0];
+
+                if (positionId !== undefined) {
+                    positionIds.add(
+                        BigInt(positionId).toString()
+                    );
+                }
+            }
+        }
+
+        nextBlock = batch[batch.length - 1].toBlock + 1;
+
+        persistPositionCache(
+            cacheKey,
+            positionIds,
+            nextBlock - 1
+        );
     }
 }
 
@@ -535,33 +608,15 @@ export async function getUserPositionIds(
             walletAddress,
             scanFromBlock,
             latestBlock,
-            positionIds
+            positionIds,
+            cacheKey
         );
 
-        const sortedIds = Array.from(positionIds)
-            .map(id => BigInt(id))
-            .sort((a, b) =>
-                a < b ? -1 : a > b ? 1 : 0
-            );
-
-        const updatedCache = {
-            schemaVersion: CACHE_SCHEMA_VERSION,
-            ids: sortedIds.map(id => id.toString()),
-            latestBlock,
-            timestamp: Date.now()
-        };
-
-        positionIdsCache.set(
+        return persistPositionCache(
             cacheKey,
-            updatedCache
+            positionIds,
+            latestBlock
         );
-
-        writePersistentCache(
-            cacheKey,
-            updatedCache
-        );
-
-        return sortedIds;
     })();
 
     positionScanPromises.set(
