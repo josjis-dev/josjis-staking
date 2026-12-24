@@ -7,17 +7,23 @@ import {
 await configReady;
 
 const APP_CONFIG = getConfig();
+const ETHERS_SOURCE = APP_CONFIG?.dependencies?.ethers?.source;
 
-if (!APP_CONFIG?.dependencies?.ethers?.source) {
-    throw new Error("Central ethers dependency configuration is unavailable.");
+if (
+    typeof ETHERS_SOURCE !== "string" ||
+    !ETHERS_SOURCE.startsWith("https://")
+) {
+    throw new Error(
+        "Central ethers dependency configuration is unavailable."
+    );
 }
 
-const { Contract } = await import(
-    APP_CONFIG.dependencies.ethers.source
-);
+const { Contract } = await import(ETHERS_SOURCE);
 
 if (typeof Contract !== "function") {
-    throw new Error("Ethers Contract constructor is unavailable.");
+    throw new Error(
+        "Ethers Contract constructor is unavailable."
+    );
 }
 
 import {
@@ -36,16 +42,29 @@ import {
     isValidAddress
 } from "./helpers.js";
 
+// ============================================================
+// SCAN CONFIGURATION
+// ============================================================
+
 const MIN_RPC_LOG_BLOCK_RANGE = 1;
 const MAX_RPC_LOG_BLOCK_RANGE = 100;
 const MAX_SCAN_RETRIES = 2;
+const MAX_SCAN_CONCURRENCY = 4;
 const MAX_POSITION_BATCH_SIZE = 5;
 
 const EVENT_SCAN_CHUNK_SIZE = Math.max(
     MIN_RPC_LOG_BLOCK_RANGE,
     Math.min(
         MAX_RPC_LOG_BLOCK_RANGE,
-        Number(CONFIG.logChunkSize) || MAX_RPC_LOG_BLOCK_RANGE
+        Number(CONFIG.logChunkSize) || 100
+    )
+);
+
+const EVENT_SCAN_CONCURRENCY = Math.max(
+    1,
+    Math.min(
+        MAX_SCAN_CONCURRENCY,
+        Number(CONFIG.eventScanConcurrency) || 1
     )
 );
 
@@ -58,6 +77,7 @@ const POSITION_BATCH_SIZE = Math.max(
 );
 
 const DEFAULT_FROM_BLOCK = Number(CONFIG.deploymentBlock);
+
 const EVENT_SCAN_OVERLAP = Math.max(
     0,
     Number(CONFIG.eventScanOverlap) || 12
@@ -69,29 +89,43 @@ const CACHE_DURATION = Math.max(
 );
 
 const CHAIN_ID = Number(CONFIG.chainId);
+
 const CACHE_STORAGE_KEY = "josjis_staking_positions";
-const CACHE_SCHEMA_VERSION = 7;
+const CACHE_SCHEMA_VERSION = 8;
 
 if (
     !Number.isSafeInteger(DEFAULT_FROM_BLOCK) ||
     DEFAULT_FROM_BLOCK < 0
 ) {
-    throw new Error("Invalid staking deployment block configuration.");
+    throw new Error(
+        "Invalid staking deployment block configuration."
+    );
 }
 
-if (!Number.isSafeInteger(CHAIN_ID) || CHAIN_ID <= 0) {
-    throw new Error("Invalid staking chain configuration.");
+if (
+    !Number.isSafeInteger(CHAIN_ID) ||
+    CHAIN_ID <= 0
+) {
+    throw new Error(
+        "Invalid staking chain configuration."
+    );
 }
 
 if (
     typeof CONFIG.stakingAddress !== "string" ||
     !isValidAddress(CONFIG.stakingAddress)
 ) {
-    throw new Error("Invalid staking contract address.");
+    throw new Error(
+        "Invalid staking contract address."
+    );
 }
 
 const positionIdsCache = new Map();
 const positionScanPromises = new Map();
+
+// ============================================================
+// PROGRESS EVENTS
+// ============================================================
 
 function emitScanProgress(walletAddress, details = {}) {
     try {
@@ -120,6 +154,10 @@ function emitScanProgress(walletAddress, details = {}) {
     }
 }
 
+// ============================================================
+// ERROR UTILITIES
+// ============================================================
+
 function getErrorMessage(error) {
     const messages = [];
     const visited = new Set();
@@ -140,7 +178,10 @@ function getErrorMessage(error) {
             return;
         }
 
-        if (typeof value !== "object" || visited.has(value)) {
+        if (
+            typeof value !== "object" ||
+            visited.has(value)
+        ) {
             return;
         }
 
@@ -188,6 +229,10 @@ function isRetryableScanError(error) {
     );
 }
 
+// ============================================================
+// CACHE
+// ============================================================
+
 function createCacheKey(walletAddress, startBlock) {
     return [
         CACHE_SCHEMA_VERSION,
@@ -216,7 +261,9 @@ function isValidCacheEntry(cached) {
 
 function readPersistentCache(cacheKey) {
     try {
-        const raw = localStorage.getItem(CACHE_STORAGE_KEY);
+        const raw = localStorage.getItem(
+            CACHE_STORAGE_KEY
+        );
 
         if (!raw) {
             return null;
@@ -237,6 +284,7 @@ function readPersistentCache(cacheKey) {
         return isValidCacheEntry(cached)
             ? cached
             : null;
+
     } catch (error) {
         console.warn(
             "[Staking Positions] Cache read failed:",
@@ -249,15 +297,22 @@ function readPersistentCache(cacheKey) {
 
 function writePersistentCache(cacheKey, data) {
     try {
-        const raw = localStorage.getItem(CACHE_STORAGE_KEY);
-        const storage = raw ? JSON.parse(raw) : {};
+        const raw = localStorage.getItem(
+            CACHE_STORAGE_KEY
+        );
+
+        const storage = raw
+            ? JSON.parse(raw)
+            : {};
 
         if (
             !storage ||
             typeof storage !== "object" ||
             Array.isArray(storage)
         ) {
-            throw new Error("Invalid cache storage format.");
+            throw new Error(
+                "Invalid cache storage format."
+            );
         }
 
         storage[cacheKey] = data;
@@ -266,6 +321,7 @@ function writePersistentCache(cacheKey, data) {
             CACHE_STORAGE_KEY,
             JSON.stringify(storage)
         );
+
     } catch (error) {
         console.warn(
             "[Staking Positions] Cache write failed:",
@@ -274,12 +330,46 @@ function writePersistentCache(cacheKey, data) {
     }
 }
 
+function persistPositionCache(
+    cacheKey,
+    positionIds,
+    scannedThroughBlock
+) {
+    const sortedIds = Array.from(positionIds)
+        .map(id => BigInt(id))
+        .sort((a, b) =>
+            a < b ? -1 : a > b ? 1 : 0
+        );
+
+    const cacheEntry = {
+        schemaVersion: CACHE_SCHEMA_VERSION,
+        ids: sortedIds.map(id => id.toString()),
+        latestBlock: scannedThroughBlock,
+        timestamp: Date.now()
+    };
+
+    positionIdsCache.set(cacheKey, cacheEntry);
+
+    writePersistentCache(
+        cacheKey,
+        cacheEntry
+    );
+
+    return sortedIds;
+}
+
+// ============================================================
+// VALIDATION
+// ============================================================
+
 function validateAddress(address) {
     if (
         typeof address !== "string" ||
         !isValidAddress(address)
     ) {
-        throw new Error("Invalid wallet address.");
+        throw new Error(
+            "Invalid wallet address."
+        );
     }
 }
 
@@ -290,7 +380,9 @@ function validateStartingBlock(fromBlock) {
         !Number.isSafeInteger(startBlock) ||
         startBlock < DEFAULT_FROM_BLOCK
     ) {
-        throw new Error("Invalid starting block.");
+        throw new Error(
+            "Invalid starting block."
+        );
     }
 
     return startBlock;
@@ -304,24 +396,35 @@ function validatePositionId(positionId) {
             typeof positionId === "number" &&
             !Number.isSafeInteger(positionId)
         ) {
-            throw new Error("Unsafe numeric position ID.");
+            throw new Error();
         }
 
         id = BigInt(positionId);
+
     } catch {
-        throw new Error("Invalid position ID.");
+        throw new Error(
+            "Invalid position ID."
+        );
     }
 
     if (id <= 0n) {
-        throw new Error("Invalid position ID.");
+        throw new Error(
+            "Invalid position ID."
+        );
     }
 
     return id;
 }
 
+// ============================================================
+// POSITION NORMALIZATION
+// ============================================================
+
 function normalizePosition(position, id) {
     if (!position) {
-        throw new Error("Unable to retrieve staking position.");
+        throw new Error(
+            "Unable to retrieve staking position."
+        );
     }
 
     const user = position.user ?? position[0];
@@ -344,7 +447,9 @@ function normalizePosition(position, id) {
         principalWithdrawn === undefined ||
         rewardClaimed === undefined
     ) {
-        throw new Error("Invalid staking position data.");
+        throw new Error(
+            "Invalid staking position data."
+        );
     }
 
     return {
@@ -353,10 +458,18 @@ function normalizePosition(position, id) {
         amount: BigInt(amount),
         reward: BigInt(reward),
         unlockTime: BigInt(unlockTime),
-        principalWithdrawn: Boolean(principalWithdrawn),
-        rewardClaimed: Boolean(rewardClaimed)
+        principalWithdrawn: Boolean(
+            principalWithdrawn
+        ),
+        rewardClaimed: Boolean(
+            rewardClaimed
+        )
     };
 }
+
+// ============================================================
+// POSITION DETAILS
+// ============================================================
 
 export async function getPositionDetails(positionId) {
     const id = validatePositionId(positionId);
@@ -379,13 +492,17 @@ export function formatPosition(position) {
         Math.floor(Date.now() / 1000)
     );
 
-    const unlockTime = BigInt(position.unlockTime);
+    const unlockTime = BigInt(
+        position.unlockTime
+    );
 
     if (
         unlockTime < 0n ||
         unlockTime > BigInt(Number.MAX_SAFE_INTEGER)
     ) {
-        throw new Error("Invalid position unlock timestamp.");
+        throw new Error(
+            "Invalid position unlock timestamp."
+        );
     }
 
     const unlocked = now >= unlockTime;
@@ -395,10 +512,16 @@ export function formatPosition(position) {
         user: position.user,
         amount: position.amount,
         reward: position.reward,
-        amountFormatted: formatJJS(position.amount),
-        rewardFormatted: formatJJS(position.reward),
+        amountFormatted: formatJJS(
+            position.amount
+        ),
+        rewardFormatted: formatJJS(
+            position.reward
+        ),
         unlockTime: position.unlockTime,
-        unlockDate: formatDate(position.unlockTime),
+        unlockDate: formatDate(
+            position.unlockTime
+        ),
         principalWithdrawn: position.principalWithdrawn,
         rewardClaimed: position.rewardClaimed,
         unlocked,
@@ -414,12 +537,17 @@ export function formatPosition(position) {
     };
 }
 
+// ============================================================
+// EVENT SCANNING
+// ============================================================
+
 async function scanStakedEvents(
     walletAddress,
     fromBlock,
     toBlock
 ) {
-    const rangeSize = toBlock - fromBlock + 1;
+    const rangeSize =
+        toBlock - fromBlock + 1;
 
     if (
         rangeSize < 1 ||
@@ -450,30 +578,6 @@ async function scanStakedEvents(
     });
 }
 
-function persistPositionCache(
-    cacheKey,
-    positionIds,
-    scannedThroughBlock
-) {
-    const sortedIds = Array.from(positionIds)
-        .map(id => BigInt(id))
-        .sort((a, b) =>
-            a < b ? -1 : a > b ? 1 : 0
-        );
-
-    const cacheEntry = {
-        schemaVersion: CACHE_SCHEMA_VERSION,
-        ids: sortedIds.map(id => id.toString()),
-        latestBlock: scannedThroughBlock,
-        timestamp: Date.now()
-    };
-
-    positionIdsCache.set(cacheKey, cacheEntry);
-    writePersistentCache(cacheKey, cacheEntry);
-
-    return sortedIds;
-}
-
 async function scanRangeWithRetry(
     walletAddress,
     fromBlock,
@@ -488,6 +592,7 @@ async function scanRangeWithRetry(
                 fromBlock,
                 toBlock
             );
+
         } catch (error) {
             if (
                 attempt >= MAX_SCAN_RETRIES ||
@@ -512,6 +617,24 @@ async function scanRangeWithRetry(
     }
 }
 
+function collectEventPositionIds(events, positionIds) {
+    for (const event of events) {
+        const positionId =
+            event.args?.id ??
+            event.args?.[0];
+
+        if (positionId !== undefined) {
+            positionIds.add(
+                BigInt(positionId).toString()
+            );
+        }
+    }
+}
+
+// ============================================================
+// CONCURRENT SCAN
+// ============================================================
+
 async function scanPositionRange(
     walletAddress,
     fromBlock,
@@ -523,10 +646,14 @@ async function scanPositionRange(
         return;
     }
 
-    let effectiveChunkSize = EVENT_SCAN_CHUNK_SIZE;
+    let effectiveChunkSize =
+        EVENT_SCAN_CHUNK_SIZE;
+
     let nextBlock = fromBlock;
 
-    const totalBlocks = latestBlock - fromBlock + 1;
+    const totalBlocks =
+        latestBlock - fromBlock + 1;
+
     const scanStartedAt = Date.now();
 
     emitScanProgress(walletAddress, {
@@ -539,73 +666,63 @@ async function scanPositionRange(
         scannedBlocks: 0,
         percentage: 0,
         chunkSize: effectiveChunkSize,
+        concurrency: EVENT_SCAN_CONCURRENCY,
         positionCount: positionIds.size
     });
 
     while (nextBlock <= latestBlock) {
-        const toBlock = Math.min(
-            nextBlock + effectiveChunkSize - 1,
-            latestBlock
+        const ranges = [];
+
+        let rangeStart = nextBlock;
+
+        for (
+            let i = 0;
+            i < EVENT_SCAN_CONCURRENCY &&
+            rangeStart <= latestBlock;
+            i++
+        ) {
+            const rangeEnd = Math.min(
+                rangeStart + effectiveChunkSize - 1,
+                latestBlock
+            );
+
+            ranges.push({
+                fromBlock: rangeStart,
+                toBlock: rangeEnd
+            });
+
+            rangeStart = rangeEnd + 1;
+        }
+
+        const results = await Promise.allSettled(
+            ranges.map(range =>
+                scanRangeWithRetry(
+                    walletAddress,
+                    range.fromBlock,
+                    range.toBlock
+                )
+            )
         );
 
-        try {
-            const events = await scanRangeWithRetry(
-                walletAddress,
-                nextBlock,
-                toBlock
-            );
+        const failedIndex = results.findIndex(
+            result => result.status === "rejected"
+        );
 
-            for (const event of events) {
-                const positionId =
-                    event.args?.id ??
-                    event.args?.[0];
+        if (failedIndex !== -1) {
+            const error = results[failedIndex].reason;
 
-                if (positionId !== undefined) {
-                    positionIds.add(
-                        BigInt(positionId).toString()
-                    );
-                }
-            }
-
-            nextBlock = toBlock + 1;
-
-            persistPositionCache(
-                cacheKey,
-                positionIds,
-                nextBlock - 1
-            );
-
-            const scannedBlocks = Math.min(
-                totalBlocks,
-                nextBlock - fromBlock
-            );
-
-            emitScanProgress(walletAddress, {
-                status: "scanning",
-                stage: "event-scan",
-                fromBlock,
-                latestBlock,
-                currentBlock: nextBlock,
-                totalBlocks,
-                scannedBlocks,
-                percentage: Math.min(
-                    100,
-                    Math.floor(scannedBlocks / totalBlocks * 100)
-                ),
-                chunkSize: effectiveChunkSize,
-                positionCount: positionIds.size,
-                elapsedMs: Date.now() - scanStartedAt
-            });
-        } catch (error) {
             if (
                 isLogRangeLimitError(error) &&
                 effectiveChunkSize > MIN_RPC_LOG_BLOCK_RANGE
             ) {
-                const previousChunkSize = effectiveChunkSize;
+                const previousChunkSize =
+                    effectiveChunkSize;
 
                 effectiveChunkSize = Math.max(
                     MIN_RPC_LOG_BLOCK_RANGE,
-                    Math.floor(effectiveChunkSize / 2)
+                    Math.floor(
+                        effectiveChunkSize / 2
+                    )
                 );
 
                 console.warn(
@@ -619,19 +736,70 @@ async function scanPositionRange(
                     currentBlock: nextBlock,
                     latestBlock,
                     chunkSize: effectiveChunkSize,
+                    concurrency: EVENT_SCAN_CONCURRENCY,
                     positionCount: positionIds.size,
-                    message: `Reducing RPC range to ${effectiveChunkSize} blocks.`
+                    message:
+                        `Reducing RPC range to ${effectiveChunkSize} blocks.`
                 });
 
                 continue;
             }
 
+            const failedRange = ranges[failedIndex];
+
             throw new Error(
-                `Failed to scan block range ${nextBlock}-${toBlock}. ${getErrorMessage(error) || String(error)}`
+                `Failed to scan block range ${failedRange.fromBlock}-${failedRange.toBlock}. ${getErrorMessage(error) || String(error)}`
             );
         }
+
+        for (const result of results) {
+            collectEventPositionIds(
+                result.value,
+                positionIds
+            );
+        }
+
+        nextBlock = rangeStart;
+
+        const scannedThroughBlock =
+            nextBlock - 1;
+
+        persistPositionCache(
+            cacheKey,
+            positionIds,
+            scannedThroughBlock
+        );
+
+        const scannedBlocks = Math.min(
+            totalBlocks,
+            nextBlock - fromBlock
+        );
+
+        emitScanProgress(walletAddress, {
+            status: "scanning",
+            stage: "event-scan",
+            fromBlock,
+            latestBlock,
+            currentBlock: nextBlock,
+            totalBlocks,
+            scannedBlocks,
+            percentage: Math.min(
+                100,
+                Math.floor(
+                    scannedBlocks / totalBlocks * 100
+                )
+            ),
+            chunkSize: effectiveChunkSize,
+            concurrency: EVENT_SCAN_CONCURRENCY,
+            positionCount: positionIds.size,
+            elapsedMs: Date.now() - scanStartedAt
+        });
     }
 }
+
+// ============================================================
+// USER POSITION IDS
+// ============================================================
 
 export async function getUserPositionIds(
     walletAddress,
@@ -639,7 +807,9 @@ export async function getUserPositionIds(
 ) {
     validateAddress(walletAddress);
 
-    const startBlock = validateStartingBlock(fromBlock);
+    const startBlock = validateStartingBlock(
+        fromBlock
+    );
 
     const cacheKey = createCacheKey(
         walletAddress,
@@ -665,7 +835,9 @@ export async function getUserPositionIds(
             !Number.isSafeInteger(latestBlock) ||
             latestBlock < 0
         ) {
-            throw new Error("Unable to determine the latest block.");
+            throw new Error(
+                "Unable to determine the latest block."
+            );
         }
 
         if (startBlock > latestBlock) {
@@ -679,13 +851,20 @@ export async function getUserPositionIds(
             return [];
         }
 
-        let cached = positionIdsCache.get(cacheKey);
+        let cached = positionIdsCache.get(
+            cacheKey
+        );
 
         if (!isValidCacheEntry(cached)) {
-            cached = readPersistentCache(cacheKey);
+            cached = readPersistentCache(
+                cacheKey
+            );
 
             if (cached) {
-                positionIdsCache.set(cacheKey, cached);
+                positionIdsCache.set(
+                    cacheKey,
+                    cached
+                );
             }
         }
 
@@ -701,10 +880,13 @@ export async function getUserPositionIds(
                 latestBlock,
                 positionCount: cached.ids.length,
                 percentage: 100,
-                message: "Loaded staking position IDs from cache."
+                message:
+                    "Loaded staking position IDs from cache."
             });
 
-            return cached.ids.map(id => BigInt(id));
+            return cached.ids.map(id =>
+                BigInt(id)
+            );
         }
 
         const positionIds = new Set(
@@ -720,7 +902,8 @@ export async function getUserPositionIds(
             } else {
                 scanFromBlock = Math.max(
                     startBlock,
-                    cached.latestBlock - EVENT_SCAN_OVERLAP + 1
+                    cached.latestBlock -
+                        EVENT_SCAN_OVERLAP + 1
                 );
             }
         }
@@ -758,23 +941,31 @@ export async function getUserPositionIds(
 
     try {
         return await scanPromise;
+
     } catch (error) {
         emitScanProgress(walletAddress, {
             status: "failed",
             stage: "event-scan",
-            message: getErrorMessage(error) ||
+            message:
+                getErrorMessage(error) ||
                 "Position event scan failed."
         });
 
         throw error;
+
     } finally {
         if (
-            positionScanPromises.get(cacheKey) === scanPromise
+            positionScanPromises.get(cacheKey) ===
+            scanPromise
         ) {
             positionScanPromises.delete(cacheKey);
         }
     }
 }
+
+// ============================================================
+// BATCH PROCESSING
+// ============================================================
 
 async function processInBatches(
     items,
@@ -799,7 +990,11 @@ async function processInBatches(
             batch.map(item => callback(item))
         );
 
-        for (let i = 0; i < batchResults.length; i++) {
+        for (
+            let i = 0;
+            i < batchResults.length;
+            i++
+        ) {
             const result = batchResults[i];
 
             if (result.status === "fulfilled") {
@@ -841,6 +1036,10 @@ async function processInBatches(
     return results;
 }
 
+// ============================================================
+// USER POSITIONS
+// ============================================================
+
 export async function getUserPositions(
     walletAddress,
     fromBlock = DEFAULT_FROM_BLOCK
@@ -864,7 +1063,8 @@ export async function getUserPositions(
         completed: 0,
         total: ids.length,
         positionCount: ids.length,
-        message: "Loading staking position details."
+        message:
+            "Loading staking position details."
     });
 
     if (ids.length === 0) {
@@ -891,7 +1091,8 @@ export async function getUserPositions(
                 total: progress.total,
                 errors: progress.errors,
                 percentage: Math.floor(
-                    progress.completed / progress.total * 100
+                    progress.completed /
+                    progress.total * 100
                 )
             });
         }
@@ -915,6 +1116,10 @@ export async function getUserPositions(
 
     return formattedPositions;
 }
+
+// ============================================================
+// POSITION FILTERS
+// ============================================================
 
 export async function getActivePositions(
     walletAddress,
@@ -974,6 +1179,10 @@ export async function getCompletedPositions(
     );
 }
 
+// ============================================================
+// POSITION SUMMARY
+// ============================================================
+
 export async function getPositionSummary(
     walletAddress,
     fromBlock = DEFAULT_FROM_BLOCK
@@ -1008,8 +1217,12 @@ export async function getPositionSummary(
         totalRewards,
         totalWithdrawn,
         totalClaimed,
-        totalStakedFormatted: formatJJS(totalStaked),
-        totalRewardsFormatted: formatJJS(totalRewards),
+        totalStakedFormatted: formatJJS(
+            totalStaked
+        ),
+        totalRewardsFormatted: formatJJS(
+            totalRewards
+        ),
         positions
     };
 }
