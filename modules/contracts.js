@@ -4,7 +4,7 @@
  * PROJECT: josjis
  * MODULE: STAKING CONTRACTS
  * FILE: modules/contracts.js
- * NETWORK: Polygon Mainnet
+ * NETWORK: Central configuration
  * ============================================================
  *
  * PURPOSE:
