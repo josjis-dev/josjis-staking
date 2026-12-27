@@ -2,7 +2,7 @@
 import {
     configReady,
     getConfig
-} from "https://josjis.dev/config/config-loader.js";
+} from "https://code.josjis.dev/config/config-loader.js";
 
 await configReady;
 
@@ -33,7 +33,7 @@ import {
 
 import {
     RPC
-} from "https://josjis.dev/assets/js/core/public/rpc.js";
+} from "https://code.josjis.dev/core/public/rpc.js";
 
 import {
     formatJJS,
