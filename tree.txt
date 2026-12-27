@@ -6,8 +6,7 @@ josjis-staking/
 │   ├── css/
 │   │   └── staking.css
 │   └── js/
-│       ├── shared-layout.js
-│       └── staking/
+│       ├── staking/
 │       │   ├── app.js
 │       │   ├── contract-controller.js
 │       │   ├── dashboard-controller.js
@@ -19,6 +18,7 @@ josjis-staking/
 │       │   ├── transaction-controller.js
 │       │   ├── ui.js
 │       │   └── wallet-controller.js
+│       ├── shared-layout.js
 │       └── staking.js
 ├── modules/
 │   ├── config.js
