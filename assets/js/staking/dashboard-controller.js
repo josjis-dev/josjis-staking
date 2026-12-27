@@ -147,7 +147,7 @@ export function createDashboardController({
         }
 
         if (stage === "initialization") {
-            return "Checking Polygon network...";
+            return "Checking configured network...";
         }
 
         if (stage === "event-scan") {
