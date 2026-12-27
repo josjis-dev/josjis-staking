@@ -76,7 +76,7 @@ export function getExplorerAddressUrl(address) {
 export function updateNetworkInformation() {
     if (elements.networkName) {
         elements.networkName.textContent =
-            CONFIG.networkName || "Polygon Mainnet";
+            CONFIG.networkName;
     }
 
     if (elements.networkChainId) {
@@ -130,7 +130,7 @@ export function updateActionButtons() {
 
             } else if (!correctNetwork) {
                 elements.stakeBtn.textContent =
-                    "Switch to Polygon to Stake";
+                    "Switch Network to Stake";
 
             } else if (!state.providerReady) {
                 elements.stakeBtn.textContent =
