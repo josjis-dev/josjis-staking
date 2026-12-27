@@ -139,7 +139,7 @@ Configuration
 
 The staking application consumes the central configuration provided by:
 
-"https://josjis.dev/config/config-loader.js"
+"https://code.josjis.dev/config/config-loader.js"
 
 Configuration includes network information, contract metadata, explorer details, staking settings, and application parameters.
 
