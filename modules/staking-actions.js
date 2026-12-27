@@ -600,7 +600,7 @@ async function validateWalletContext(
 
     if (actualChainId !== CHAIN_ID) {
         throw new Error(
-            "Wallet is not connected to Polygon Mainnet."
+            "Wallet is not connected to the configured network."
         );
     }
 
@@ -668,7 +668,7 @@ async function waitForTransaction(transaction) {
 
     if (Number(receipt.status) !== 1) {
         throw new Error(
-            "Transaction failed on Polygon."
+            "Transaction failed on the configured network."
         );
     }
 
