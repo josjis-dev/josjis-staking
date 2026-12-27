@@ -28,7 +28,7 @@
 import {
     configReady,
     getConfig
-} from "https://josjis.dev/config/config-loader.js";
+} from "https://code.josjis.dev/config/config-loader.js";
 
 await configReady;
 
@@ -55,11 +55,11 @@ if (typeof Contract !== "function") {
 
 import {
     Wallet
-} from "https://josjis.dev/assets/js/core/public/wallet.js";
+} from "https://code.josjis.dev/core/public/wallet.js";
 
 import {
     Transaction
-} from "https://josjis.dev/assets/js/core/public/transaction.js";
+} from "https://code.josjis.dev/core/public/transaction.js";
 
 import {
     CONFIG,
@@ -73,10 +73,10 @@ import {
 
 if (
     !Number.isSafeInteger(Number(CONFIG.chainId)) ||
-    Number(CONFIG.chainId) !== 137
+    Number(CONFIG.chainId) <= 0
 ) {
     throw new Error(
-        "Staking wallet requires Polygon Mainnet."
+        "Staking wallet requires a valid configured network."
     );
 }
 
@@ -319,7 +319,7 @@ async function validateActiveWallet(
 
     if (chainId !== Number(expectedChainId)) {
         throw new Error(
-            "Please switch your wallet to Polygon Mainnet."
+            "Please switch your wallet to the configured network."
         );
     }
 
@@ -939,7 +939,7 @@ export async function getWalletSigner(provider = null) {
         Number(CONFIG.chainId)
     ) {
         throw new Error(
-            "Please switch your wallet to Polygon Mainnet."
+            "Please switch your wallet to the configured network."
         );
     }
 
@@ -948,7 +948,7 @@ export async function getWalletSigner(provider = null) {
 
     if (initialChainId !== Number(CONFIG.chainId)) {
         throw new Error(
-            "Please switch your wallet to Polygon Mainnet."
+            "Please switch your wallet to the configured network."
         );
     }
 
@@ -1048,7 +1048,7 @@ export async function getSignerContracts() {
         session.chainId !== Number(CONFIG.chainId)
     ) {
         throw new Error(
-            "Please switch your wallet to Polygon Mainnet."
+            "Please switch your wallet to the configured network."
         );
     }
 
@@ -1199,7 +1199,7 @@ export async function checkWalletConnection() {
             session.chainId !== Number(CONFIG.chainId)
         ) {
             throw new Error(
-                "Please switch your wallet to Polygon Mainnet."
+                "Please switch your wallet to the configured network."
             );
         }
 

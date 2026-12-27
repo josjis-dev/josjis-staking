@@ -10,7 +10,7 @@
 
     <meta
         name="description"
-        content="Stake JJS tokens through the official JosJis staking application on Polygon."
+        content="Stake JJS tokens through the official JosJis staking application."
     >
 
     <meta name="application-name" content="JosJis Staking">
@@ -29,7 +29,7 @@
 
     <link
         rel="stylesheet"
-        href="https://josjis.dev/assets/css/shared-layout.css"
+        href="https://code.josjis.dev/css/shared-layout.css"
     >
 
     <link
@@ -163,13 +163,13 @@
                     aria-hidden="true"
                 ></span>
 
-                <strong id="networkName">
-                    Polygon Mainnet
+                <strong id="networkName" data-josjis-config="network.name">
+                    Loading network...
                 </strong>
             </div>
 
             <span id="networkChainId">
-                Chain ID: 137
+                Loading chain ID...
             </span>
 
         </section>
@@ -454,27 +454,14 @@
         </section>
 
         <div class="staking-footer">
-            JosJis Web3 Ecosystem · Powered by Polygon
+            JosJis Web3 Ecosystem
         </div>
 
     </main>
 
     <div data-josjis-footer></div>
 
-    <script
-        type="module"
-        src="https://josjis.dev/assets/js/components.js"
-    ></script>
-
-    <script
-        type="module"
-        src="https://josjis.dev/assets/js/header.js"
-    ></script>
-
-    <script
-        type="module"
-        src="https://josjis.dev/assets/js/footer.js"
-    ></script>
+    <script type="module" src="./assets/js/shared-layout.js"></script>
 
     <script type="module">
         import {

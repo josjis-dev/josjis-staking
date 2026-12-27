@@ -28,7 +28,7 @@
 import {
     configReady,
     getConfig
-} from "https://josjis.dev/config/config-loader.js";
+} from "https://code.josjis.dev/config/config-loader.js";
 
 await configReady;
 

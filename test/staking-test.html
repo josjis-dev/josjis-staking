@@ -117,7 +117,7 @@
         <div class="label">JOSJIS WEB3 ECOSYSTEM</div>
         <h1>Staking Diagnostics</h1>
         <p class="muted">
-            Read-only diagnostics for JosJis staking on Polygon Mainnet.
+            Read-only diagnostics for the JosJis staking application.
         </p>
     </header>
 
@@ -506,9 +506,14 @@
 
                     const { CONFIG, DEFAULT_DURATION } = configModule;
 
-                    if (Number(CONFIG.chainId) !== 137) {
+                    if (
+                        !Number.isSafeInteger(Number(CONFIG.chainId)) ||
+                        Number(CONFIG.chainId) <= 0 ||
+                        typeof CONFIG.networkName !== "string" ||
+                        !CONFIG.networkName.trim()
+                    ) {
                         throw new Error(
-                            `Expected Polygon Mainnet (137), received ${CONFIG.chainId}.`
+                            "Central network configuration is invalid."
                         );
                     }
 
@@ -598,7 +603,7 @@
                 );
             } else {
                 const validationTest = await executeTest(
-                    "Polygon RPC and contract deployment",
+                    "Configured network RPC and contract deployment",
                     async () => {
                         const validation =
                             await contractsModule.validateStakingContract();
@@ -609,13 +614,13 @@
                             );
                         }
 
-                        if (Number(validation.chainId) !== 137) {
+                        if (Number(validation.chainId) !== Number(configModule.CONFIG.chainId)) {
                             throw new Error(
                                 "RPC returned an unexpected chain ID."
                             );
                         }
 
-                        return `Polygon confirmed. JJS token: ${validation.stakingTokenAddress}`;
+                        return `Configured network confirmed. JJS token: ${validation.stakingTokenAddress}`;
                     }
                 );
 
@@ -982,9 +987,9 @@
                         );
                     }
 
-                    if (normalizedChainId !== 137) {
+                    if (normalizedChainId !== Number(configModule.CONFIG.chainId)) {
                         throw new Error(
-                            `Expected Polygon Mainnet (137), received ${normalizedChainId}.`
+                            `Expected configured network, received ${normalizedChainId}.`
                         );
                     }
 
@@ -1004,9 +1009,9 @@
                         );
                     }
 
-                    if (Number(result.chainId) !== 137) {
+                    if (Number(result.chainId) !== Number(configModule.CONFIG.chainId)) {
                         throw new Error(
-                            `Expected Polygon Mainnet, received ${result.chainId}.`
+                            `Expected configured network, received ${result.chainId}.`
                         );
                     }
 

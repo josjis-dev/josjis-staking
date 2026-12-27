@@ -8,7 +8,7 @@ A dedicated staking application for the JosJis ecosystem.
 
 Overview
 
-josjis staking provides a web interface for interacting with the JosJis staking smart contract on Polygon.
+josjis-staking provides a web interface for interacting with the configured JosJis staking deployment.
 
 The application supports:
 
@@ -28,11 +28,11 @@ Architecture
 
 The JosJis ecosystem follows a centralized infrastructure architecture.
 
-"josjis.dev" is the central source for shared services, while each subdomain provides its own application functionality.
+`josjis-code` is the central source for shared services, served from `https://code.josjis.dev/`, while each subdomain provides its own application functionality.
 
 Central infrastructure
 
-The main JosJis website provides:
+The `josjis-code` repository provides:
 
 - Central application configuration.
 - Web3 Core services.
@@ -66,7 +66,8 @@ josjis-staking/
 │   ├── css/
 │   │   └── staking.css
 │   └── js/
-│       ├── staking/
+│       ├── shared-layout.js
+│       └── staking/
 │       │   ├── app.js
 │       │   ├── contract-controller.js
 │       │   ├── dashboard-controller.js
@@ -139,7 +140,7 @@ Configuration
 
 The staking application consumes the central configuration provided by:
 
-"https://josjis.dev/config/config-loader.js"
+"https://code.josjis.dev/config/config-loader.js"
 
 Configuration includes network information, contract metadata, explorer details, staking settings, and application parameters.
 
@@ -161,7 +162,7 @@ Web3 Integration
 
 The application uses the shared JosJis Web3 infrastructure.
 
-Shared functionality includes:
+Shared functionality is loaded from `https://code.josjis.dev/` and includes:
 
 - RPC provider management.
 - Network validation.
@@ -259,7 +260,7 @@ Styles are maintained in:
 
 "assets/css/staking.css"
 
-Shared header, footer, and component functionality are loaded from the central JosJis website.
+Shared header, footer, and Web3 functionality are loaded from `josjis-code`.
 
 Development Guidelines
 
@@ -268,7 +269,7 @@ Development Guidelines
 3. Keep application initialization inside "staking/app.js".
 4. Keep wallet logic inside the wallet modules and controller.
 5. Keep transaction workflows inside the transaction modules and controller.
-6. Use the central JosJis configuration and Web3 infrastructure.
+6. Use the central `josjis-code` configuration and Web3 infrastructure.
 7. Avoid duplicate contract addresses and network configuration.
 8. Avoid unnecessary global variables.
 9. Clean up event listeners and intervals when the application is destroyed.
