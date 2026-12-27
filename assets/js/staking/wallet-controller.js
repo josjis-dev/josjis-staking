@@ -231,7 +231,7 @@ export async function syncWalletSession(account = null) {
             sessionChainId !== Number(CONFIG.chainId)
         ) {
             showWalletMessage(
-                "Please switch your wallet to Polygon Mainnet.",
+                "Please switch your wallet to the configured network.",
                 "error"
             );
 
@@ -273,7 +273,7 @@ export async function syncWalletSession(account = null) {
             });
 
             showWalletMessage(
-                "Please switch your wallet to Polygon Mainnet.",
+                "Please switch your wallet to the configured network.",
                 "error"
             );
 
@@ -506,7 +506,7 @@ export function setupWalletController() {
                 chainId !== Number(CONFIG.chainId)
             ) {
                 showWalletMessage(
-                    "Please switch your wallet to Polygon Mainnet.",
+                    "Please switch your wallet to the configured network.",
                     "error"
                 );
             }
