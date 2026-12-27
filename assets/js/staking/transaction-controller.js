@@ -154,10 +154,10 @@ export function createTransactionController({
         }
 
         const latestAddress =
-            AppKit.AppKit.modal.getAddress();
+            AppKit.modal.getAddress();
 
         const latestChainId =
-            Number(AppKit.AppKit.modal.getChainId());
+            Number(AppKit.modal.getChainId());
 
         if (
             !latestAddress ||
