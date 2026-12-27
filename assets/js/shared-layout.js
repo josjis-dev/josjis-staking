@@ -63,6 +63,33 @@ async function initializeSharedLayout() {
     const stakingUrl = requireURL(app, "stakingUrl");
     const liquidityUrl = requireURL(app, "liquidityUrl");
     const docsUrl = requireURL(app, "docsUrl");
+    const appKitIcon = config.appKit?.metadata?.icons?.[0];
+
+    if (typeof appKitIcon !== "string" || !appKitIcon.trim()) {
+        throw new Error("Missing central application icon URL.");
+    }
+
+    const faviconUrl = new URL(appKitIcon);
+
+    if (faviconUrl.protocol !== "https:") {
+        throw new Error("Invalid central application icon URL.");
+    }
+
+    const canonical = document.querySelector('link[rel="canonical"]');
+
+    if (canonical) {
+        canonical.href = new URL(window.location.pathname, stakingUrl).href;
+    }
+
+    const favicon = document.querySelector("[data-josjis-favicon]");
+
+    if (favicon) {
+        favicon.href = faviconUrl.href;
+    }
+
+    document.querySelectorAll('[data-josjis-url="appUrl"]').forEach(link => {
+        link.href = appUrl;
+    });
 
     if (
         !network ||
