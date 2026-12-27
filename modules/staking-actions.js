@@ -7,7 +7,7 @@
  * ============================================================
  *
  * PURPOSE:
- * Handles JJS staking transactions on Polygon.
+ * Handles JJS staking transactions on the configured network.
  *
  * RESPONSIBILITIES:
  * - Read wallet staking status.
