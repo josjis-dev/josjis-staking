@@ -27,7 +27,7 @@
 import {
     configReady,
     getConfig
-} from "https://josjis.dev/config/config-loader.js";
+} from "https://code.josjis.dev/config/config-loader.js";
 
 await configReady;
 
@@ -73,15 +73,15 @@ import {
 
 import {
     RPC
-} from "https://josjis.dev/assets/js/core/public/rpc.js";
+} from "https://code.josjis.dev/core/public/rpc.js";
 
 import {
     Token
-} from "https://josjis.dev/assets/js/core/public/token.js";
+} from "https://code.josjis.dev/core/public/token.js";
 
 import {
     Transaction
-} from "https://josjis.dev/assets/js/core/public/transaction.js";
+} from "https://code.josjis.dev/core/public/transaction.js";
 
 import {
     getSignerContracts,
