@@ -9,11 +9,11 @@
  *
  * PURPOSE:
  * Provides a centralized access point to the official JosJis
- * Web3 Core modules hosted on josjis.dev.
+ * Web3 Core modules hosted on code.josjis.dev.
  *
  * ARCHITECTURE:
  * - The official Core implementation is maintained in the
- *   main JosJis repository.
+ *   josjis-code repository.
  * - This file only re-exports the official Core modules.
  * - No blockchain providers, wallet instances, or contracts
  *   are initialized locally by this file.
@@ -53,7 +53,7 @@
  * - Do not initialize another Reown AppKit instance here.
  * - Do not create separate RPC providers or contract registries.
  * - Application modules should reuse these shared exports.
- * - Core changes must be made in the main JosJis repository.
+ * - Core changes must be made in the josjis-code repository.
  *
  * USAGE:
  *
@@ -80,7 +80,7 @@
  * Handles shared Polygon RPC access, endpoint monitoring,
  * provider health checks, and automatic failover.
  */
-export * as RPC from "https://josjis.dev/assets/js/core/rpc-manager.js";
+export { RPC } from "https://code.josjis.dev/core/public/rpc.js";
 
 // ============================================================
 // 2. CONTRACT REGISTRY
@@ -92,7 +92,7 @@ export * as RPC from "https://josjis.dev/assets/js/core/rpc-manager.js";
  * Provides centralized network configuration, token details,
  * contract addresses, ABIs, and explorer information.
  */
-export * as Registry from "https://josjis.dev/assets/js/core/contract-registry.js";
+export { Registry } from "https://code.josjis.dev/core/public/registry.js";
 
 // ============================================================
 // 3. WALLET MANAGER
@@ -105,7 +105,7 @@ export * as Registry from "https://josjis.dev/assets/js/core/contract-registry.j
  * wallet connection state, account information,
  * network status, and wallet session subscriptions.
  */
-export * as Wallet from "https://josjis.dev/assets/js/core/wallet-manager.js";
+export { Wallet } from "https://code.josjis.dev/core/public/wallet.js";
 
 // ============================================================
 // 4. TOKEN MANAGER
@@ -117,7 +117,7 @@ export * as Wallet from "https://josjis.dev/assets/js/core/wallet-manager.js";
  * Handles registered token information, balances,
  * allowances, total supply, and token contract access.
  */
-export * as Token from "https://josjis.dev/assets/js/core/token-manager.js";
+export { Token } from "https://code.josjis.dev/core/public/token.js";
 
 // ============================================================
 // 5. DATA MANAGER
@@ -129,7 +129,7 @@ export * as Token from "https://josjis.dev/assets/js/core/token-manager.js";
  * Provides shared utilities for blockchain data handling
  * and application data management.
  */
-export * as Data from "https://josjis.dev/assets/js/core/data-manager.js";
+export { Data } from "https://code.josjis.dev/core/public/data.js";
 
 // ============================================================
 // 6. TRANSACTION MANAGER
@@ -143,7 +143,7 @@ export * as Data from "https://josjis.dev/assets/js/core/data-manager.js";
  *
  * All wallet transaction operations should use this module.
  */
-export * as Transaction from "https://josjis.dev/assets/js/core/transaction-manager.js";
+export { Transaction } from "https://code.josjis.dev/core/public/transaction.js";
 
 // ============================================================
 // 7. ERROR MANAGER
@@ -155,4 +155,4 @@ export * as Transaction from "https://josjis.dev/assets/js/core/transaction-mana
  * Provides centralized error handling utilities
  * for consistent application error management.
  */
-export * as Error from "https://josjis.dev/assets/js/core/error-manager.js";
+export { Error } from "https://code.josjis.dev/core/public/error.js";
