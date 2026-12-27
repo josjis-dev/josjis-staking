@@ -28,7 +28,7 @@ Architecture
 
 The JosJis ecosystem follows a centralized infrastructure architecture.
 
-"`josjis-code` is the central source for shared services, served from `https://code.josjis.dev/`, while each subdomain provides its own application functionality.
+`josjis-code` is the central source for shared services, served from `https://code.josjis.dev/`, while each subdomain provides its own application functionality.
 
 Central infrastructure
 
@@ -260,7 +260,7 @@ Styles are maintained in:
 
 "assets/css/staking.css"
 
-Shared header, footer, and component functionality are loaded from the central JosJis website.
+Shared header, footer, and Web3 functionality are loaded from `josjis-code`.
 
 Development Guidelines
 
@@ -269,7 +269,7 @@ Development Guidelines
 3. Keep application initialization inside "staking/app.js".
 4. Keep wallet logic inside the wallet modules and controller.
 5. Keep transaction workflows inside the transaction modules and controller.
-6. Use the central JosJis configuration and Web3 infrastructure.
+6. Use the central `josjis-code` configuration and Web3 infrastructure.
 7. Avoid duplicate contract addresses and network configuration.
 8. Avoid unnecessary global variables.
 9. Clean up event listeners and intervals when the application is destroyed.
