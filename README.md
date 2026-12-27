@@ -8,7 +8,7 @@ A dedicated staking application for the JosJis ecosystem.
 
 Overview
 
-josjis staking provides a web interface for interacting with the JosJis staking smart contract on Polygon.
+josjis-staking provides a web interface for interacting with the configured JosJis staking deployment.
 
 The application supports:
 
@@ -28,11 +28,11 @@ Architecture
 
 The JosJis ecosystem follows a centralized infrastructure architecture.
 
-"josjis.dev" is the central source for shared services, while each subdomain provides its own application functionality.
+"`josjis-code` is the central source for shared services, served from `https://code.josjis.dev/`, while each subdomain provides its own application functionality.
 
 Central infrastructure
 
-The main JosJis website provides:
+The `josjis-code` repository provides:
 
 - Central application configuration.
 - Web3 Core services.
@@ -66,7 +66,8 @@ josjis-staking/
 │   ├── css/
 │   │   └── staking.css
 │   └── js/
-│       ├── staking/
+│       ├── shared-layout.js
+│       └── staking/
 │       │   ├── app.js
 │       │   ├── contract-controller.js
 │       │   ├── dashboard-controller.js
@@ -161,7 +162,7 @@ Web3 Integration
 
 The application uses the shared JosJis Web3 infrastructure.
 
-Shared functionality includes:
+Shared functionality is loaded from `https://code.josjis.dev/` and includes:
 
 - RPC provider management.
 - Network validation.
