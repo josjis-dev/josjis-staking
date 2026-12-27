@@ -11,8 +11,8 @@ import {
 } from "../../../modules/wallet.js";
 
 import {
-    modal
-} from "https://josjis.dev/assets/js/core/appkit-manager.js";
+    AppKit
+} from "https://code.josjis.dev/core/public/appkit.js";
 
 import { elements } from "./dom.js";
 import { state, control } from "./state.js";
@@ -110,8 +110,8 @@ export async function connectWallet() {
     control.walletConnectTask = (async () => {
         try {
             if (
-                !modal ||
-                typeof modal.open !== "function"
+                !AppKit?.modal ||
+                typeof AppKit.modal.open !== "function"
             ) {
                 throw new Error(
                     "Wallet connection service is unavailable."
@@ -123,7 +123,7 @@ export async function connectWallet() {
                 "info"
             );
 
-            await modal.open({
+            await AppKit.modal.open({
                 view: "Connect"
             });
 
@@ -394,15 +394,15 @@ export async function disconnectWallet() {
 
     try {
         if (
-            !modal ||
-            typeof modal.disconnect !== "function"
+            !AppKit?.modal ||
+            typeof AppKit.modal.disconnect !== "function"
         ) {
             throw new Error(
                 "AppKit disconnect is unavailable. The wallet session was not disconnected."
             );
         }
 
-        await modal.disconnect();
+        await AppKit.modal.disconnect();
 
         clearWalletSession();
 
