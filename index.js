@@ -4,7 +4,7 @@
  * PROJECT: JOSJIS
  * MODULE: SHARED WEB3 CORE EXPORTS
  * FILE: index.js
- * NETWORK: Polygon Mainnet
+ * SHARED CORE EXPORTS
  * ============================================================
  *
  * PURPOSE:
@@ -17,7 +17,7 @@
  * - This file only re-exports the official Core modules.
  * - No blockchain providers, wallet instances, or contracts
  *   are initialized locally by this file.
- * - All Core modules are loaded from the official main domain.
+ * - All Core modules are loaded from the official code domain.
  *
  * MODULE RESPONSIBILITIES:
  *
@@ -77,7 +77,7 @@
 /**
  * Official RPC Manager.
  *
- * Handles shared Polygon RPC access, endpoint monitoring,
+ * Handles shared blockchain RPC access, endpoint monitoring,
  * provider health checks, and automatic failover.
  */
 export { RPC } from "https://code.josjis.dev/core/public/rpc.js";
