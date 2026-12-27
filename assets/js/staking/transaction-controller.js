@@ -1,6 +1,6 @@
 import {
-    modal
-} from "https://josjis.dev/assets/js/core/appkit-manager.js";
+    AppKit
+} from "https://code.josjis.dev/core/public/appkit.js";
 
 import { CONFIG } from "../../../modules/config.js";
 
@@ -81,7 +81,7 @@ export function createTransactionController({
             Number(CONFIG.chainId)
         ) {
             throw new Error(
-                "Please switch your wallet to Polygon Mainnet."
+                "Please switch your wallet to the configured network."
             );
         }
 
@@ -144,9 +144,9 @@ export function createTransactionController({
         }
 
         if (
-            !modal ||
-            typeof modal.getAddress !== "function" ||
-            typeof modal.getChainId !== "function"
+            !AppKit?.modal ||
+            typeof AppKit.modal.getAddress !== "function" ||
+            typeof AppKit.modal.getChainId !== "function"
         ) {
             throw new Error(
                 "Wallet session information is unavailable."
@@ -154,10 +154,10 @@ export function createTransactionController({
         }
 
         const latestAddress =
-            modal.getAddress();
+            AppKit.modal.getAddress();
 
         const latestChainId =
-            Number(modal.getChainId());
+            Number(AppKit.modal.getChainId());
 
         if (
             !latestAddress ||
@@ -174,7 +174,7 @@ export function createTransactionController({
             Number(CONFIG.chainId)
         ) {
             throw new Error(
-                "Please switch your wallet to Polygon Mainnet."
+                "Please switch your wallet to the configured network."
             );
         }
 
