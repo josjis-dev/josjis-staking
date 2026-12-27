@@ -2,7 +2,7 @@
 import {
     configReady,
     getConfig
-} from "https://josjis.dev/config/config-loader.js";
+} from "https://code.josjis.dev/config/config-loader.js";
 
 await configReady;
 
@@ -157,8 +157,8 @@ if (
     throw new Error("Staking contract address configuration mismatch.");
 }
 
-if (chainId !== 137) {
-    throw new Error("Staking application requires Polygon Mainnet.");
+if (chainId !== Number(APP_CONFIG.app?.defaultChainId)) {
+    throw new Error("Staking network does not match the central default network.");
 }
 
 const DURATION_ENTRIES = Object.freeze([
