@@ -1,0 +1,112 @@
+/**
+ * Project: josjis-staking
+ * File: test/staking-test.css
+ * Description: Styles for the staking diagnostics page.
+ * Responsibilities:
+ * - Define the diagnostics page layout and visual states.
+ * - Keep the test interface responsive and readable.
+ */
+
+/* Base */
+:root {
+            color-scheme: dark;
+            font-family: Arial, sans-serif;
+            background: #0c0914;
+            color: #f4f0fa;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px 16px; }
+        main { width: 100%; max-width: 900px; margin: 0 auto; }
+        .header { margin-bottom: 24px; }
+        .label {
+            color: #a78bfa;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+        }
+        h1 { margin: 10px 0; font-size: 30px; }
+        h2 { font-size: 19px; }
+        .muted { color: #a9a1b7; line-height: 1.6; }
+        .panel {
+            padding: 20px;
+            margin-bottom: 18px;
+            border: 1px solid #30283e;
+            border-radius: 14px;
+            background: #171220;
+        }
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 18px;
+        }
+        button {
+            min-height: 44px;
+            padding: 10px 18px;
+            border: 0;
+            border-radius: 8px;
+            background: #8b5cf6;
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        button.secondary {
+            border: 1px solid #514464;
+            background: #241c31;
+        }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+        .result {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 13px 0;
+            border-bottom: 1px solid #30283e;
+        }
+        .result:last-child { border-bottom: 0; }
+        .result-name { font-weight: 700; }
+        .result-detail {
+            margin-top: 5px;
+            color: #a9a1b7;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+        .status { flex-shrink: 0; font-size: 12px; font-weight: 700; }
+        .pass { color: #4ade80; }
+        .fail { color: #fb7185; }
+        .warning { color: #fbbf24; }
+        .summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            margin-top: 16px;
+        }
+        .summary strong {
+            display: block;
+            margin-top: 5px;
+            font-size: 24px;
+        }
+        pre {
+            max-height: 500px;
+            overflow: auto;
+            padding: 16px;
+            border-radius: 9px;
+            background: #090710;
+            color: #d6cdea;
+            font-size: 12px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+        #message {
+            min-height: 20px;
+            margin-top: 12px;
+            color: #a9a1b7;
+            font-size: 13px;
+        }
+        @media (max-width: 500px) {
+            h1 { font-size: 25px; }
+            .panel { padding: 16px; }
+            .actions button { width: 100%; }
+        }
