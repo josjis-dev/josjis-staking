@@ -29,6 +29,7 @@ josjis-staking/
 │   ├── dashboard.js
 │   ├── helpers.js
 │   ├── positions.js
+│   ├── read-provider.js
 │   ├── staking-actions.js
 │   └── wallet.js
 ├── test/
