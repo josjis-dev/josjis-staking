@@ -1,3 +1,35 @@
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/wallet-controller.js
+ * Description: Manages wallet connection, synchronization, and lifecycle events.
+ *
+ * Responsibilities:
+ * - Connect and disconnect the wallet through shared AppKit.
+ * - Synchronize wallet account, provider, and network state.
+ * - Register and clean up wallet listeners.
+ *
+ * Dependencies:
+ * - ../../../modules/config.js
+ * - ../../../modules/helpers.js
+ * - ../../../modules/wallet.js
+ * - https://code.josjis.dev/core/public/appkit.js
+ * - ./dom.js
+ * - ./state.js
+ * - ./ui.js
+ *
+ * Public API:
+ * - connectWallet
+ * - syncWalletSession
+ * - disconnectWallet
+ * - setupWalletController
+ * - destroyWalletController
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import { CONFIG } from "../../../modules/config.js";
 import { getErrorMessage } from "../../../modules/helpers.js";
 
