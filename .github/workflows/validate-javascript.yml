@@ -30,3 +30,6 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done < <(find . -type f -name '*.js' -not -path './.git/*' -not -path './node_modules/*' -print0)
+
+      - name: Run staking unit tests
+        run: node --test test/unit/*.test.mjs
