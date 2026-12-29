@@ -5,7 +5,7 @@
  * Description: Retrieves, caches, and summarizes staking positions.
  *
  * Responsibilities:
- * - Discover user staking positions from contract events.
+ * - Discover user staking positions through the contract position index.
  * - Load and validate position details.
  * - Cache position data and report scan progress.
  *
