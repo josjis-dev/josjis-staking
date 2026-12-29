@@ -58,9 +58,7 @@ import {
     STAKING_ABI
 } from "./config.js";
 
-import {
-    RPC
-} from "https://code.josjis.dev/core/public/rpc.js";
+import { readWithProvider } from "./read-provider.js";
 
 import {
     formatJJS,
@@ -424,17 +422,15 @@ function validatePositionId(positionId) {
 // ============================================================
 
 async function readNextPositionId() {
-    const result = await RPC.rpcRequest(
-        async provider => {
-            const contract = new Contract(
-                CONFIG.stakingAddress,
-                STAKING_ABI,
-                provider
-            );
+    const result = await readWithProvider(async provider => {
+        const contract = new Contract(
+            CONFIG.stakingAddress,
+            STAKING_ABI,
+            provider
+        );
 
-            return contract.nextPositionId();
-        }
-    );
+        return contract.nextPositionId();
+    });
 
     let nextId;
 
@@ -527,17 +523,15 @@ export async function getPositionDetails(
         positionId
     );
 
-    const position = await RPC.rpcRequest(
-        provider => {
-            const contract = new Contract(
-                CONFIG.stakingAddress,
-                STAKING_ABI,
-                provider
-            );
+    const position = await readWithProvider(provider => {
+        const contract = new Contract(
+            CONFIG.stakingAddress,
+            STAKING_ABI,
+            provider
+        );
 
-            return contract.positions(id);
-        }
-    );
+        return contract.positions(id);
+    });
 
     return normalizePosition(
         position,
