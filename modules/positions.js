@@ -1,3 +1,30 @@
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: modules/positions.js
+ * Description: Retrieves, caches, and summarizes staking positions.
+ *
+ * Responsibilities:
+ * - Discover user staking positions from contract events.
+ * - Load and validate position details.
+ * - Cache position data and report scan progress.
+ *
+ * Dependencies:
+ * - Central configuration loader.
+ * - modules/config.js
+ * - modules/helpers.js
+ * - josjis-code Core RPC public module.
+ * - Configured ethers dependency.
+ *
+ * Public API:
+ * - Position discovery and summary functions exported by this module.
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application data module
+ * ============================================================
+ */
+
 
 import {
     configReady,
