@@ -1,7 +1,8 @@
 josjis-staking/
 ├── .github/
 │   └── workflows/
-│       └── update-tree.yml
+│       ├── update-tree.yml
+│       └── validate-javascript.yml
 ├── assets/
 │   ├── css/
 │   │   ├── 404.css
