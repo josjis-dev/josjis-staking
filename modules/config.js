@@ -110,6 +110,11 @@ const logChunkSize = requirePositiveInteger(
     "staking.logChunkSize"
 );
 
+const eventScanConcurrency = requirePositiveInteger(
+    STAKING_CONFIG.eventScanConcurrency,
+    "staking.eventScanConcurrency"
+);
+
 const positionBatchSize = requirePositiveInteger(
     STAKING_CONFIG.positionBatchSize,
     "staking.positionBatchSize"
@@ -193,6 +198,7 @@ export const CONFIG = Object.freeze({
 
     autoRefresh,
     logChunkSize,
+    eventScanConcurrency,
     positionBatchSize,
     cacheDuration,
 
