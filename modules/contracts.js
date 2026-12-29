@@ -533,19 +533,11 @@ export async function getStakingStatus() {
     return readWithLabel(
         "Staking status",
         () => readStaking(async stakingContract => {
-            const [
-                paused,
-                availableRewards,
-                totalStaked,
-                totalReservedRewards,
-                nextPositionId
-            ] = await Promise.all([
-                stakingContract.stakingPaused(),
-                stakingContract.availableRewards(),
-                stakingContract.totalStaked(),
-                stakingContract.totalReservedRewards(),
-                stakingContract.nextPositionId()
-            ]);
+            const paused = await stakingContract.stakingPaused();
+            const availableRewards = await stakingContract.availableRewards();
+            const totalStaked = await stakingContract.totalStaked();
+            const totalReservedRewards = await stakingContract.totalReservedRewards();
+            const nextPositionId = await stakingContract.nextPositionId();
 
             if (typeof paused !== "boolean") {
                 throw new Error(
