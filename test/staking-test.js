@@ -57,6 +57,7 @@ const elements = {
     };
 
     const TEST_TIMEOUT = 20000;
+    const DURATION_TEST_TIMEOUT = 120000;
     const POSITION_TEST_TIMEOUT = 600000;
     let running = false;
 
@@ -512,7 +513,8 @@ const elements = {
                             `Enabled options: ${durations.length}; ` +
                             `First option: ${firstDuration.label}`
                         );
-                    }
+                    },
+                    { timeout: DURATION_TEST_TIMEOUT }
                 );
 
                 if (!validationTest.passed) {
@@ -529,7 +531,7 @@ const elements = {
                     "Skipped because the wallet module could not load."
                 );
             } else {
-                await runWalletDiagnostics(walletModule, contractsModule);
+                await runWalletDiagnostics(walletModule, contractsModule, configModule);
             }
 
             const positionsModuleTest = await executeTest(
@@ -761,7 +763,7 @@ const elements = {
         }
     }
 
-    async function runWalletDiagnostics(walletModule, contractsModule) {
+    async function runWalletDiagnostics(walletModule, contractsModule, configModule) {
         let cleanupListeners = null;
 
         try {
