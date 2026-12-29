@@ -1,4 +1,26 @@
-
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/state.js
+ * Description: Stores shared staking application state and controller coordination values.
+ *
+ * Responsibilities:
+ * - Maintain wallet, contract, dashboard, and position state.
+ * - Track asynchronous operation sequences and shared tasks.
+ * - Provide state references to staking controllers.
+ *
+ * Dependencies:
+ * - No external module dependencies.
+ *
+ * Public API:
+ * - state
+ * - control
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 export const state = {
     walletAddress: null,
     walletProvider: null,

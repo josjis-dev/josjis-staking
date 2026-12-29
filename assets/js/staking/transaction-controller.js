@@ -1,3 +1,32 @@
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/transaction-controller.js
+ * Description: Coordinates staking transaction workflows and user feedback.
+ *
+ * Responsibilities:
+ * - Handle token approval and staking transactions.
+ * - Handle principal withdrawal and reward claiming.
+ * - Refresh application data and report transaction outcomes.
+ *
+ * Dependencies:
+ * - https://code.josjis.dev/core/public/appkit.js
+ * - ../../../modules/config.js
+ * - ../../../modules/helpers.js
+ * - ../../../modules/wallet.js
+ * - ../../../modules/staking-actions.js
+ * - ./dom.js
+ * - ./state.js
+ * - ./ui.js
+ *
+ * Public API:
+ * - createTransactionController
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import {
     AppKit
 } from "https://code.josjis.dev/core/public/appkit.js";

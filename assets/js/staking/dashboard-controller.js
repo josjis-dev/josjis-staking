@@ -1,4 +1,29 @@
-
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/dashboard-controller.js
+ * Description: Coordinates staking dashboard data and position refresh operations.
+ *
+ * Responsibilities:
+ * - Load dashboard overview and staking positions.
+ * - Manage position-scan progress notifications.
+ * - Prevent stale dashboard requests from updating the interface.
+ *
+ * Dependencies:
+ * - ../../../modules/helpers.js
+ * - ../../../modules/dashboard.js
+ * - ./dom.js
+ * - ./state.js
+ * - ./ui.js
+ *
+ * Public API:
+ * - createDashboardController
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import {
     formatJJS,
     getErrorMessage

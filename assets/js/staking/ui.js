@@ -1,3 +1,33 @@
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/ui.js
+ * Description: Provides shared staking interface update functions.
+ *
+ * Responsibilities:
+ * - Update wallet and network information.
+ * - Manage status messages and loading states.
+ * - Synchronize action availability with application state.
+ *
+ * Dependencies:
+ * - ../../../modules/config.js
+ * - ../../../modules/helpers.js
+ * - ./dom.js
+ * - ./state.js
+ *
+ * Public API:
+ * - setMessage
+ * - setButtonLoading
+ * - getExplorerAddressUrl
+ * - updateNetworkInformation
+ * - updateActionButtons
+ * - setWalletUI
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import { CONFIG } from "../../../modules/config.js";
 
 import {

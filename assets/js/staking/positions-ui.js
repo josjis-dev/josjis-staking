@@ -1,4 +1,29 @@
-
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/positions-ui.js
+ * Description: Renders staking positions and their available actions.
+ *
+ * Responsibilities:
+ * - Build and update staking position interface elements.
+ * - Display position timing and status information.
+ * - Synchronize position actions with wallet and application state.
+ *
+ * Dependencies:
+ * - ../../../modules/config.js
+ * - ../../../modules/helpers.js
+ * - ./dom.js
+ * - ./state.js
+ * - ./ui.js
+ *
+ * Public API:
+ * - createPositionsUI
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import { CONFIG } from "../../../modules/config.js";
 
 import {
