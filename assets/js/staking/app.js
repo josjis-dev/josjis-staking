@@ -26,6 +26,10 @@
 import { CONFIG } from "../../../modules/config.js";
 
 import {
+    getEnabledDurations
+} from "../../../modules/contracts.js";
+
+import {
     getErrorMessage
 } from "../../../modules/helpers.js";
 
@@ -324,7 +328,7 @@ async function initializeDurationOptions() {
     durationSelect.disabled = true;
 
     try {
-        const durations = await contractController.getEnabledDurations();
+        const durations = await getEnabledDurations();
 
         if (durations.length === 0) {
             throw new Error(
