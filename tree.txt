@@ -30,9 +30,12 @@ josjis-staking/
 │   ├── helpers.js
 │   ├── positions.js
 │   ├── read-provider.js
+│   ├── rpc-error-classifier.mjs
 │   ├── staking-actions.js
 │   └── wallet.js
 ├── test/
+│   ├── unit/
+│   │   └── rpc-error-classifier.test.mjs
 │   ├── staking-test.css
 │   ├── staking-test.html
 │   └── staking-test.js
