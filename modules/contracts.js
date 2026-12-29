@@ -658,7 +658,7 @@ export async function getEnabledDurations() {
         "Enabled staking durations",
         async () => {
             const [latestBlock, maxDuration] = await Promise.all([
-                RPC.rpcRequest(provider => provider.getBlockNumber()),
+                readWithProvider(provider => provider.getBlockNumber()),
                 readStaking(contract => contract.MAX_DURATION())
             ]);
 
@@ -673,16 +673,23 @@ export async function getEnabledDurations() {
                 );
             }
 
+            const topic = durationUpdatedEvent.topicHash;
+            const allLogs = [];
+            const scanChunkSize = Math.max(
+                DURATION_LOG_CHUNK_SIZE,
+                100000
+            );
             const ranges = [];
+
             for (
                 let fromBlock = CONFIG.deploymentBlock;
                 fromBlock <= latestBlock;
-                fromBlock += DURATION_LOG_CHUNK_SIZE
+                fromBlock += scanChunkSize
             ) {
                 ranges.push({
                     fromBlock,
                     toBlock: Math.min(
-                        fromBlock + DURATION_LOG_CHUNK_SIZE - 1,
+                        fromBlock + scanChunkSize - 1,
                         latestBlock
                     )
                 });
@@ -692,12 +699,10 @@ export async function getEnabledDurations() {
                 1,
                 Math.min(CONFIG.eventScanConcurrency, ranges.length)
             );
-            const topic = durationUpdatedEvent.topicHash;
-            const allLogs = [];
 
             async function fetchRange(fromBlock, toBlock) {
                 try {
-                    return await RPC.rpcRequest(provider =>
+                    return await readWithProvider(provider =>
                         provider.getLogs({
                             address: CONFIG.stakingAddress,
                             fromBlock,
@@ -707,10 +712,13 @@ export async function getEnabledDurations() {
                     );
                 } catch (error) {
                     const message = getRpcErrorMessage(error);
-                    const isRangeLimitError =
-                        /block range.{0,40}(exceed|limit|large|max)|range.{0,40}(too large|exceed|limit)|too many (results|logs)|maximum.{0,30}(block|range|result)/i.test(message);
+                    const isRetryableRangeError =
+                        /block range.{0,40}(exceed|limit|large|max)|range.{0,40}(too large|exceed|limit)|too many (results|logs)|maximum.{0,30}(block|range|result)|timed?\s*out|timeout|gateway timeout/i.test(message);
 
-                    if (!isRangeLimitError || fromBlock >= toBlock) {
+                    if (
+                        !isRetryableRangeError ||
+                        fromBlock >= toBlock
+                    ) {
                         throw error;
                     }
 
@@ -727,11 +735,22 @@ export async function getEnabledDurations() {
                 }
             }
 
-            for (let index = 0; index < ranges.length; index += concurrency) {
-                const batch = ranges.slice(index, index + concurrency);
+            for (
+                let index = 0;
+                index < ranges.length;
+                index += concurrency
+            ) {
+                const batch = ranges.slice(
+                    index,
+                    index + concurrency
+                );
+
                 const results = await Promise.all(
                     batch.map(range =>
-                        fetchRange(range.fromBlock, range.toBlock)
+                        fetchRange(
+                            range.fromBlock,
+                            range.toBlock
+                        )
                     )
                 );
 
@@ -786,7 +805,9 @@ export async function getEnabledDurations() {
                 Array.from(latestConfigurations.values()).map(
                     async item => ({
                         item,
-                        configuration: await getDurationConfig(item.duration)
+                        configuration: await getDurationConfig(
+                            item.duration
+                        )
                     })
                 )
             );
