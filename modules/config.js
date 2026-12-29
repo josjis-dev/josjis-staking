@@ -81,21 +81,6 @@ const autoRefresh = requirePositiveInteger(
     "staking.autoRefresh"
 );
 
-const logChunkSize = requirePositiveInteger(
-    STAKING_CONFIG.logChunkSize,
-    "staking.logChunkSize"
-);
-
-const eventScanOverlap = requirePositiveInteger(
-    STAKING_CONFIG.eventScanOverlap,
-    "staking.eventScanOverlap"
-);
-
-const eventScanConcurrency = requirePositiveInteger(
-    STAKING_CONFIG.eventScanConcurrency,
-    "staking.eventScanConcurrency"
-);
-
 const positionBatchSize = requirePositiveInteger(
     STAKING_CONFIG.positionBatchSize,
     "staking.positionBatchSize"
@@ -213,9 +198,6 @@ export const CONFIG = Object.freeze({
     deploymentBlock,
 
     autoRefresh,
-    logChunkSize,
-    eventScanOverlap,
-    eventScanConcurrency,
     positionBatchSize,
     cacheDuration,
 
