@@ -337,13 +337,7 @@ async function initializeDurationOptions() {
             );
         }
 
-        const preferredDuration = String(CONFIG.defaultDuration);
-
-        const defaultDuration = durations.some(
-            item => item.value === preferredDuration
-        )
-            ? preferredDuration
-            : durations[0].value;
+        const defaultDuration = durations[0].value;
 
         const fragment = document.createDocumentFragment();
 
