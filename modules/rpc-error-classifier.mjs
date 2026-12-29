@@ -13,7 +13,7 @@ const TRANSIENT_CODES = new Set([
 ]);
 
 const TRANSIENT_MESSAGE_PATTERN =
-    /timed?\\s*out|timeout|network error|fetch failed|failed to fetch|socket hang up|connection (?:reset|refused|closed|aborted)|dns|rate limit|too many requests|service unavailable|bad gateway|gateway timeout|rpc endpoint.{0,50}(?:failed|unavailable)|all rpc.{0,30}failed/i;
+    /timed?\s*out|timeout|network error|fetch failed|failed to fetch|socket hang up|connection (?:reset|refused|closed|aborted)|dns|rate limit|too many requests|service unavailable|bad gateway|gateway timeout|rpc endpoint.{0,50}(?:failed|unavailable)|all rpc.{0,30}failed/i;
 
 export function isTransientRpcError(error) {
     const visited = new Set();
