@@ -22,7 +22,8 @@ josjis-staking/
 │       │   └── wallet-controller.js
 │       ├── 404.js
 │       ├── shared-layout.js
-│       └── staking.js
+│       ├── staking.js
+│       └── wallet-bridge.js
 ├── modules/
 │   ├── config.js
 │   ├── contracts.js
