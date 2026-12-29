@@ -466,11 +466,14 @@
 
     <script type="module">
         import {
-            DEFAULT_DURATION,
-            DURATION_LABELS
+            CONFIG
         } from "./modules/config.js";
 
-        function initializeDurationOptions() {
+        import {
+            getEnabledDurations
+        } from "./modules/contracts.js";
+
+        async function initializeDurationOptions() {
             const durationSelect =
                 document.getElementById("stakeDuration");
 
@@ -478,37 +481,47 @@
                 return;
             }
 
+            durationSelect.disabled = true;
+
             try {
-                const durations = Object.entries(
-                    DURATION_LABELS
-                ).sort(
-                    ([first], [second]) =>
-                        Number(first) - Number(second)
-                );
+                const durations = await getEnabledDurations();
 
                 if (durations.length === 0) {
                     throw new Error(
-                        "No staking durations are configured."
+                        "No staking durations are currently enabled."
                     );
                 }
 
-                if (!DURATION_LABELS[DEFAULT_DURATION]) {
-                    throw new Error(
-                        "Default staking duration is unavailable."
-                    );
-                }
+                const preferredDuration =
+                    String(CONFIG.defaultDuration);
+
+                const defaultDuration = durations.some(
+                    item => item.value === preferredDuration
+                )
+                    ? preferredDuration
+                    : durations[0].value;
 
                 const fragment =
                     document.createDocumentFragment();
 
-                for (const [duration, label] of durations) {
+                const placeholder =
+                    document.createElement("option");
+
+                placeholder.value = "";
+                placeholder.textContent = "Select staking duration";
+                placeholder.disabled = true;
+                placeholder.selected = true;
+
+                fragment.appendChild(placeholder);
+
+                for (const duration of durations) {
                     const option =
                         document.createElement("option");
 
-                    option.value = duration;
-                    option.textContent = label;
+                    option.value = duration.value;
+                    option.textContent = duration.label;
                     option.selected =
-                        duration === DEFAULT_DURATION;
+                        duration.value === defaultDuration;
 
                     fragment.appendChild(option);
                 }
@@ -522,7 +535,7 @@
 
             } catch (error) {
                 console.error(
-                    "Unable to initialize staking durations:",
+                    "Unable to load on-chain staking durations:",
                     error
                 );
 
@@ -532,8 +545,7 @@
                     document.createElement("option");
 
                 option.value = "";
-                option.textContent =
-                    "Unable to load durations";
+                option.textContent = "Unable to load durations";
 
                 durationSelect.appendChild(option);
                 durationSelect.disabled = true;

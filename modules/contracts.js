@@ -51,7 +51,10 @@ if (
 // 2. LOAD ETHERS
 // ============================================================
 
-const { Contract } = await import(
+const {
+    Contract,
+    Interface
+} = await import(
     APP_CONFIG.dependencies.ethers.source
 );
 
@@ -612,8 +615,165 @@ export async function getDurationConfig(duration) {
     };
 }
 
+
 // ============================================================
-// 15. READ USER POSITION
+// 15. READ ENABLED STAKING DURATIONS
+// ============================================================
+
+const stakingInterface = new Interface(STAKING_ABI);
+const durationUpdatedEvent = stakingInterface.getEvent(
+    "DurationUpdated"
+);
+
+const DURATION_LOG_CHUNK_SIZE = 10000;
+
+function formatDurationLabel(duration) {
+    let remaining = Number(duration);
+
+    if (!Number.isSafeInteger(remaining) || remaining <= 0) {
+        throw new Error("Invalid staking duration value.");
+    }
+
+    const units = [
+        ["year", 31536000],
+        ["month", 2592000],
+        ["day", 86400],
+        ["hour", 3600],
+        ["minute", 60],
+        ["second", 1]
+    ];
+
+    const parts = [];
+
+    for (const [unit, seconds] of units) {
+        const count = Math.floor(remaining / seconds);
+
+        if (count > 0) {
+            parts.push(
+                `${count} ${unit}${count === 1 ? "" : "s"}`
+            );
+            remaining %= seconds;
+        }
+    }
+
+    return parts.join(" ");
+}
+
+export async function getEnabledDurations() {
+    return readWithLabel(
+        "Enabled staking durations",
+        async () => {
+            const [latestBlock, maxDuration] = await Promise.all([
+                RPC.rpcRequest(provider => provider.getBlockNumber()),
+                readStaking(contract => contract.MAX_DURATION())
+            ]);
+
+            const maximum = validateBigIntResult(
+                maxDuration,
+                "maximum staking duration"
+            );
+
+            const topic = durationUpdatedEvent.topicHash;
+            const latestConfigurations = new Map();
+
+            for (
+                let fromBlock = CONFIG.deploymentBlock;
+                fromBlock <= latestBlock;
+                fromBlock += DURATION_LOG_CHUNK_SIZE
+            ) {
+                const toBlock = Math.min(
+                    fromBlock + DURATION_LOG_CHUNK_SIZE - 1,
+                    latestBlock
+                );
+
+                const logs = await RPC.rpcRequest(provider =>
+                    provider.getLogs({
+                        address: CONFIG.stakingAddress,
+                        fromBlock,
+                        toBlock,
+                        topics: [topic]
+                    })
+                );
+
+                for (const log of logs) {
+                    const parsed = stakingInterface.parseLog({
+                        topics: log.topics,
+                        data: log.data
+                    });
+
+                    if (parsed?.name !== "DurationUpdated") {
+                        continue;
+                    }
+
+                    const duration = BigInt(
+                        parsed.args.duration ?? parsed.args[0]
+                    );
+
+                    if (duration <= 0n || duration > maximum) {
+                        continue;
+                    }
+
+                    const current = latestConfigurations.get(
+                        duration.toString()
+                    );
+
+                    const isNewer = !current ||
+                        log.blockNumber > current.blockNumber ||
+                        (
+                            log.blockNumber === current.blockNumber &&
+                            log.index > current.index
+                        );
+
+                    if (isNewer) {
+                        latestConfigurations.set(
+                            duration.toString(),
+                            {
+                                duration,
+                                blockNumber: log.blockNumber,
+                                index: log.index
+                            }
+                        );
+                    }
+                }
+            }
+
+            const durations = [];
+
+            for (const item of latestConfigurations.values()) {
+                const configuration = await getDurationConfig(
+                    item.duration
+                );
+
+                if (!configuration.enabled) {
+                    continue;
+                }
+
+                const numericDuration = Number(item.duration);
+
+                if (!Number.isSafeInteger(numericDuration)) {
+                    throw new Error(
+                        "Staking duration exceeds the supported safe integer range."
+                    );
+                }
+
+                durations.push({
+                    value: item.duration.toString(),
+                    label: formatDurationLabel(numericDuration),
+                    rewardBps: configuration.rewardBps
+                });
+            }
+
+            durations.sort((first, second) =>
+                Number(first.value) - Number(second.value)
+            );
+
+            return durations;
+        }
+    );
+}
+
+// ============================================================
+// 16. READ USER POSITION
 // ============================================================
 
 export async function getPosition(positionId) {
