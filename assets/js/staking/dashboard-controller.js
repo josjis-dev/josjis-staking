@@ -131,7 +131,7 @@ export function createDashboardController({
     }
 
     function formatScanProgress(detail = {}) {
-        const stage = detail.stage || "event-scan";
+        const stage = detail.stage || "position-ids";
 
         if (detail.status === "failed") {
             return detail.message ||
