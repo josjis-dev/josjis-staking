@@ -1,8 +1,22 @@
-/* =========================================
-   PROJECT: josjis
-   MODULE: STAKING STYLES
-   PURPOSE: Responsive staking application UI
-========================================= */
+/*
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/css/staking.css
+ * Description: Styles for the staking application interface.
+ *
+ * Responsibilities:
+ * - Define staking page layout and component appearance.
+ * - Style wallet, staking, and transaction interface elements.
+ * - Maintain responsive behavior across screen sizes.
+ *
+ * Dependencies:
+ * - Shared layout stylesheet from josjis-code.
+ * ============================================================
+ */
+
+/* ------------------------------------------------------------
+   Global Theme and Base Styles
+------------------------------------------------------------ */
 
 /* GLOBAL THEME */
 
