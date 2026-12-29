@@ -1,3 +1,25 @@
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/events.js
+ * Description: Registers and manages staking application event listeners.
+ *
+ * Responsibilities:
+ * - Connect interface events to application controllers.
+ * - Prevent duplicate event listener registration.
+ * - Clean up registered event listeners.
+ *
+ * Dependencies:
+ * - ./dom.js
+ *
+ * Public API:
+ * - createEvents
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import { elements } from "./dom.js";
 
 export function createEvents({
