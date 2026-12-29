@@ -310,6 +310,82 @@ function cleanupApplication() {
 // APPLICATION INITIALIZATION
 // ============================================================
 
+// ============================================================
+// STAKING DURATION OPTIONS
+// ============================================================
+
+async function initializeDurationOptions() {
+    const durationSelect = elements.stakeDuration;
+
+    if (!durationSelect) {
+        return;
+    }
+
+    durationSelect.disabled = true;
+
+    try {
+        const durations = await contractController.getEnabledDurations();
+
+        if (durations.length === 0) {
+            throw new Error(
+                "No staking durations are currently enabled."
+            );
+        }
+
+        const preferredDuration = String(CONFIG.defaultDuration);
+
+        const defaultDuration = durations.some(
+            item => item.value === preferredDuration
+        )
+            ? preferredDuration
+            : durations[0].value;
+
+        const fragment = document.createDocumentFragment();
+
+        const placeholder = document.createElement("option");
+
+        placeholder.value = "";
+        placeholder.textContent = "Select staking duration";
+        placeholder.disabled = true;
+        placeholder.selected = true;
+
+        fragment.appendChild(placeholder);
+
+        for (const duration of durations) {
+            const option = document.createElement("option");
+
+            option.value = duration.value;
+            option.textContent = duration.label;
+            option.selected = duration.value === defaultDuration;
+
+            fragment.appendChild(option);
+        }
+
+        durationSelect.replaceChildren(fragment);
+        durationSelect.disabled = false;
+
+        durationSelect.dispatchEvent(
+            new Event("change", { bubbles: true })
+        );
+
+    } catch (error) {
+        console.error(
+            "Unable to load on-chain staking durations:",
+            error
+        );
+
+        durationSelect.replaceChildren();
+
+        const option = document.createElement("option");
+
+        option.value = "";
+        option.textContent = "Unable to load durations";
+
+        durationSelect.appendChild(option);
+        durationSelect.disabled = true;
+    }
+}
+
 async function runInitialization(sequence) {
     console.log(
         "josjis staking initializing..."
@@ -338,6 +414,7 @@ async function runInitialization(sequence) {
     }
 
     if (contractReady) {
+        await initializeDurationOptions();
         await formController.updateDurationInfo();
     }
 
