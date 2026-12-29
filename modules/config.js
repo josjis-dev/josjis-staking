@@ -146,40 +146,7 @@ if (chainId !== Number(APP_CONFIG.app?.defaultChainId)) {
     throw new Error("Staking network does not match the central default network.");
 }
 
-const DURATION_ENTRIES = Object.freeze([
-    [60, "1 Minute"],
-    [300, "5 Minutes"],
-    [86400, "1 Day"],
-    [604800, "7 Days"],
-    [2592000, "30 Days"],
-    [7776000, "90 Days"],
-    [15552000, "180 Days"],
-    [31536000, "365 Days"]
-]);
-
-export const DEFAULT_DURATION = "604800";
-
-export const DURATION_LABELS = Object.freeze(
-    Object.fromEntries(
-        DURATION_ENTRIES.map(([duration, label]) => [
-            String(duration),
-            label
-        ])
-    )
-);
-
-if (!DURATION_LABELS[DEFAULT_DURATION]) {
-    throw new Error("Default staking duration is not configured.");
-}
-
-export const DURATION_OPTIONS = Object.freeze(
-    DURATION_ENTRIES.map(([duration, label]) =>
-        Object.freeze({
-            value: String(duration),
-            label
-        })
-    )
-);
+const DEFAULT_DURATION = "604800";
 
 export const CONFIG = Object.freeze({
     networkName: NETWORK_CONFIG.name,
