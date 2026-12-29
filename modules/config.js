@@ -1,4 +1,28 @@
-
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: modules/config.js
+ * Description: Validates and exposes central configuration for the staking application.
+ *
+ * Responsibilities:
+ * - Load the central JosJis configuration.
+ * - Validate network, token, contract, and staking parameters.
+ * - Expose staking configuration and contract ABI definitions.
+ *
+ * Dependencies:
+ * - https://code.josjis.dev/config/config-loader.js
+ *
+ * Public API:
+ * - CONFIG
+ * - TOKEN_ABI
+ * - STAKING_ABI
+ * - UNIT
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import {
     configReady,
     getConfig
