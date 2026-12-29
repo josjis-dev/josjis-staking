@@ -25,6 +25,7 @@
  */
 
 import { CONFIG } from "../../../modules/config.js";
+import { startCrossOriginWalletSync } from "../wallet-bridge.js";
 
 import {
     getEnabledDurations
@@ -396,6 +397,7 @@ async function runInitialization(sequence) {
     events.setupEventListeners();
 
     walletController.setupWalletListeners();
+    startCrossOriginWalletSync();
 
     applicationActive = true;
 
