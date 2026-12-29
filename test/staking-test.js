@@ -30,7 +30,8 @@ const elements = {
 
     const report = {
         application: "josjis-staking",
-        diagnosticVersion: "2.3.0",
+        diagnosticVersion: "2.4.0",
+        buildId: document.querySelector('meta[name="josjis-build"]')?.content || "unknown",
         startedAt: null,
         completedAt: null,
         durationMs: null,
