@@ -91,6 +91,10 @@ async function initializeSharedLayout() {
         link.href = appUrl;
     });
 
+    document.querySelectorAll('[data-josjis-url="websiteUrl"]').forEach(link => {
+        link.href = websiteUrl;
+    });
+
     if (
         !network ||
         typeof network.name !== "string" ||
