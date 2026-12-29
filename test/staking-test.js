@@ -339,7 +339,7 @@ const elements = {
                 async () => {
                     configModule = await import("../modules/config.js");
 
-                    const { CONFIG, DEFAULT_DURATION } = configModule;
+                    const { CONFIG } = configModule;
 
                     if (
                         !Number.isSafeInteger(Number(CONFIG.chainId)) ||
@@ -366,7 +366,7 @@ const elements = {
                     return (
                         `Network: ${CONFIG.networkName}; ` +
                         `Chain ID: ${CONFIG.chainId}; ` +
-                        `Default duration: ${DEFAULT_DURATION}`
+                        "Default duration: first enabled on-chain option."
                     );
                 }
             );
@@ -481,28 +481,36 @@ const elements = {
                 );
 
                 await executeTest(
-                    "Default staking duration",
+                    "Enabled staking durations",
                     async () => {
-                        const duration = configModule.DEFAULT_DURATION;
-                        const result =
-                            await contractsModule.getDurationConfig(duration);
+                        const durations =
+                            await contractsModule.getEnabledDurations();
 
                         if (
-                            typeof result.enabled !== "boolean" ||
-                            (
-                                typeof result.rewardBps !== "bigint" &&
-                                typeof result.rewardBps !== "number"
-                            )
+                            !Array.isArray(durations) ||
+                            durations.length === 0 ||
+                            !durations[0]?.value
                         ) {
                             throw new Error(
-                                "Invalid duration configuration response."
+                                "No enabled staking durations were returned."
+                            );
+                        }
+
+                        const firstDuration = durations[0];
+                        const configuration =
+                            await contractsModule.getDurationConfig(
+                                firstDuration.value
+                            );
+
+                        if (!configuration.enabled) {
+                            throw new Error(
+                                "The first available staking duration is disabled."
                             );
                         }
 
                         return (
-                            `Duration: ${duration} seconds; ` +
-                            `Enabled: ${result.enabled}; ` +
-                            `Reward BPS: ${result.rewardBps}`
+                            `Enabled options: ${durations.length}; ` +
+                            `First option: ${firstDuration.label}`
                         );
                     }
                 );
