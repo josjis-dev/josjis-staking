@@ -492,6 +492,38 @@ svg {
     cursor: not-allowed;
 }
 
+/* DURATION SELECT */
+
+.staking-duration-select {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 42px 12px 14px;
+    border: 1px solid rgba(180, 130, 255, 0.28);
+    border-radius: 11px;
+    background-color: #21182e;
+    color: #f5f3ff;
+    font: inherit;
+    color-scheme: dark;
+    cursor: pointer;
+}
+
+.staking-duration-select option {
+    background-color: #21182e;
+    color: #f5f3ff;
+}
+
+.staking-duration-select:focus {
+    outline: none;
+    border-color: #a78bfa;
+    box-shadow: 0 0 0 3px rgba(166, 106, 241, 0.14);
+}
+
+.staking-duration-select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 /* LOCK INFORMATION */
 
 .staking-lock-info {
