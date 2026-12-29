@@ -11,6 +11,7 @@
  *
  * Dependencies:
  * - modules/config.js
+ * - modules/contracts.js
  * - modules/helpers.js
  * - assets/js/staking controller and UI modules.
  *
