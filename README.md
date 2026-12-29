@@ -324,3 +324,22 @@ License
 Copyright © JosJis.
 
 All rights reserved unless otherwise specified.
+
+
+Read Provider and RPC Fallback
+
+`modules/read-provider.js` performs read-only contract calls through the shared Core RPC service. When the Core RPC layer reports a recognized transient network failure, it may retry the read through the connected wallet provider after validating the wallet network and account.
+
+Transient error classification is isolated in `modules/rpc-error-classifier.mjs`. Contract reverts, wallet rejection, and ordinary application validation errors should not trigger the wallet fallback.
+
+Automated Tests
+
+The repository includes Node.js unit tests for the pure RPC error classifier:
+
+```bash
+node --test test/unit/*.test.mjs
+```
+
+The GitHub Actions validation workflow runs these tests on pull requests and pushes to `main`, in addition to checking JavaScript syntax. The tests do not connect to a wallet, send transactions, or call the Polygon network.
+
+Current service modules include `read-provider.js` for resilient read access and `rpc-error-classifier.mjs` for deterministic classification tests. Browser-dependent staking diagnostics remain available through `test/staking-test.html`.
