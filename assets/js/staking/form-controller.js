@@ -1,4 +1,30 @@
-
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/form-controller.js
+ * Description: Manages staking form input and reward estimation.
+ *
+ * Responsibilities:
+ * - Validate and process staking form values.
+ * - Update staking amount and duration estimates.
+ * - Synchronize form controls with wallet and contract state.
+ *
+ * Dependencies:
+ * - ../../../modules/helpers.js
+ * - ../../../modules/config.js
+ * - ../../../modules/contracts.js
+ * - ./dom.js
+ * - ./state.js
+ * - ./ui.js
+ *
+ * Public API:
+ * - createFormController
+ *
+ * Architecture:
+ * - ES Module
+ * - Staking application layer
+ * ============================================================
+ */
 import {
     formatJJS,
     formatJJSInput,
