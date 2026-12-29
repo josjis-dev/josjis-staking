@@ -128,7 +128,7 @@ async function initializeSharedLayout() {
     );
 
     mountFooter(
-        requireTarget("[data-josjis-footer]"),
+        requireTarget("[data-josjis-staking-footer]"),
         {
             brandLabel: "josjis",
             description: app.description || "",
