@@ -64,10 +64,10 @@ josjis-staking/
 │       └── update-tree.yml
 ├── assets/
 │   ├── css/
+│   │   ├── 404.css
 │   │   └── staking.css
 │   └── js/
-│       ├── shared-layout.js
-│       └── staking/
+│       ├── staking/
 │       │   ├── app.js
 │       │   ├── contract-controller.js
 │       │   ├── dashboard-controller.js
@@ -79,6 +79,8 @@ josjis-staking/
 │       │   ├── transaction-controller.js
 │       │   ├── ui.js
 │       │   └── wallet-controller.js
+│       ├── 404.js
+│       ├── shared-layout.js
 │       └── staking.js
 ├── modules/
 │   ├── config.js
@@ -88,11 +90,15 @@ josjis-staking/
 │   ├── positions.js
 │   ├── staking-actions.js
 │   └── wallet.js
+├── test/
+│   ├── staking-test.css
+│   ├── staking-test.html
+│   └── staking-test.js
+├── 404.html
 ├── CNAME
 ├── index.html
 ├── index.js
-├── README.md
-└── tree.txt
+└── README.md
 
 Application Entry Point
 

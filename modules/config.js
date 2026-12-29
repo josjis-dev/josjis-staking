@@ -105,6 +105,11 @@ const autoRefresh = requirePositiveInteger(
     "staking.autoRefresh"
 );
 
+const logChunkSize = requirePositiveInteger(
+    STAKING_CONFIG.logChunkSize,
+    "staking.logChunkSize"
+);
+
 const positionBatchSize = requirePositiveInteger(
     STAKING_CONFIG.positionBatchSize,
     "staking.positionBatchSize"
@@ -170,8 +175,6 @@ if (chainId !== Number(APP_CONFIG.app?.defaultChainId)) {
     throw new Error("Staking network does not match the central default network.");
 }
 
-const DEFAULT_DURATION = "604800";
-
 export const CONFIG = Object.freeze({
     networkName: NETWORK_CONFIG.name,
     chainId,
@@ -189,6 +192,7 @@ export const CONFIG = Object.freeze({
     deploymentBlock,
 
     autoRefresh,
+    logChunkSize,
     positionBatchSize,
     cacheDuration,
 
@@ -197,7 +201,6 @@ export const CONFIG = Object.freeze({
 
     decimals,
 
-    defaultDuration: DEFAULT_DURATION,
 
     tokenAddress: CONTRACT_CONFIG.JJS_TOKEN,
     stakingAddress: CONTRACT_CONFIG.JJS_STAKING

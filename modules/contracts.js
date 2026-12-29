@@ -625,7 +625,7 @@ const durationUpdatedEvent = stakingInterface.getEvent(
     "DurationUpdated"
 );
 
-const DURATION_LOG_CHUNK_SIZE = 10000;
+const DURATION_LOG_CHUNK_SIZE = CONFIG.logChunkSize;
 
 function formatDurationLabel(duration) {
     let remaining = Number(duration);
