@@ -638,41 +638,125 @@ async function validateWalletContext(
 // 8. TRANSACTION CONFIRMATION
 // ============================================================
 
-async function waitForTransaction(transaction) {
-    const hash = validateTransactionHash(
-        transaction?.hash
-    );
-
-    const provider = await RPC.getHealthyProvider();
-
-    if (
-        !provider ||
-        typeof provider.waitForTransaction !== "function"
-    ) {
+function validateTransactionReceipt(receipt, hash) {
+    if (!receipt || typeof receipt !== "object") {
         throw new Error(
-            "Healthy RPC provider cannot confirm transactions."
+            "Transaction confirmation returned an invalid receipt."
         );
     }
 
-    const receipt = await provider.waitForTransaction(
-        hash,
-        CONFIG.transactionConfirmations,
-        CONFIG.transactionTimeout
-    );
+    const receiptHash =
+        receipt.hash ??
+        receipt.transactionHash;
 
-    if (!receipt) {
+    if (
+        typeof receiptHash === "string" &&
+        receiptHash.toLowerCase() !== hash.toLowerCase()
+    ) {
         throw new Error(
-            "Transaction confirmation timed out. Check the transaction hash before retrying."
+            "Transaction confirmation returned a receipt for a different transaction."
         );
     }
 
     if (Number(receipt.status) !== 1) {
         throw new Error(
-            "Transaction failed on the configured network."
+            "Transaction was mined but failed on the configured network."
         );
     }
 
     return receipt;
+}
+
+async function waitForTransaction(transaction) {
+    const hash = validateTransactionHash(
+        transaction?.hash
+    );
+
+    let walletReceipt = null;
+    let walletWaitError = null;
+
+    if (typeof transaction.wait === "function") {
+        try {
+            walletReceipt = await transaction.wait(
+                CONFIG.transactionConfirmations,
+                CONFIG.transactionTimeout
+            );
+        } catch (error) {
+            const receipt =
+                error?.receipt ??
+                error?.error?.receipt ??
+                error?.info?.receipt;
+
+            if (receipt) {
+                return validateTransactionReceipt(
+                    receipt,
+                    hash
+                );
+            }
+
+            walletWaitError = error;
+        }
+
+        if (walletReceipt) {
+            return validateTransactionReceipt(
+                walletReceipt,
+                hash
+            );
+        }
+    }
+
+    let rpcReceipt;
+
+    try {
+        const provider = await RPC.getHealthyProvider();
+
+        if (
+            !provider ||
+            typeof provider.waitForTransaction !== "function"
+        ) {
+            throw new Error(
+                "Healthy RPC provider cannot confirm transactions."
+            );
+        }
+
+        const network = await provider.getNetwork();
+
+        if (Number(network.chainId) !== CHAIN_ID) {
+            throw new Error(
+                "Transaction confirmation RPC is connected to the wrong network."
+            );
+        }
+
+        rpcReceipt = await provider.waitForTransaction(
+            hash,
+            CONFIG.transactionConfirmations,
+            CONFIG.transactionTimeout
+        );
+
+        if (!rpcReceipt) {
+            throw new Error(
+                "RPC transaction confirmation timed out."
+            );
+        }
+
+    } catch (rpcError) {
+        const walletMessage = walletWaitError
+            ? " Wallet provider: " + getErrorMessage(walletWaitError)
+            : "";
+
+        throw new Error(
+            "Transaction " + hash +
+            " was sent, but confirmation could not be verified." +
+            walletMessage +
+            " RPC provider: " + getErrorMessage(rpcError) +
+            " Check the transaction hash before retrying."
+        );
+    }
+
+    return validateTransactionReceipt(
+        rpcReceipt,
+        hash
+    );
 }
 
 // ============================================================
