@@ -673,22 +673,37 @@ export async function getEnabledDurations() {
                 "maximum staking duration"
             );
 
-            const topic = durationUpdatedEvent.topicHash;
-            const latestConfigurations = new Map();
-
-            let fromBlock = CONFIG.deploymentBlock;
-            let chunkSize = DURATION_LOG_CHUNK_SIZE;
-
-            while (fromBlock <= latestBlock) {
-                const toBlock = Math.min(
-                    fromBlock + chunkSize - 1,
-                    latestBlock
+            if (CONFIG.deploymentBlock > latestBlock) {
+                throw new Error(
+                    "Staking deployment block is newer than the latest network block."
                 );
+            }
 
-                let logs;
+            const ranges = [];
+            for (
+                let fromBlock = CONFIG.deploymentBlock;
+                fromBlock <= latestBlock;
+                fromBlock += DURATION_LOG_CHUNK_SIZE
+            ) {
+                ranges.push({
+                    fromBlock,
+                    toBlock: Math.min(
+                        fromBlock + DURATION_LOG_CHUNK_SIZE - 1,
+                        latestBlock
+                    )
+                });
+            }
 
+            const concurrency = Math.max(
+                1,
+                Math.min(CONFIG.eventScanConcurrency, ranges.length)
+            );
+            const topic = durationUpdatedEvent.topicHash;
+            const allLogs = [];
+
+            async function fetchRange(fromBlock, toBlock) {
                 try {
-                    logs = await RPC.rpcRequest(provider =>
+                    return await RPC.rpcRequest(provider =>
                         provider.getLogs({
                             address: CONFIG.stakingAddress,
                             fromBlock,
@@ -697,87 +712,90 @@ export async function getEnabledDurations() {
                         })
                     );
                 } catch (error) {
-                    const rangeSize = toBlock - fromBlock + 1;
-
-                    if (rangeSize <= 1) {
+                    if (fromBlock >= toBlock) {
                         throw error;
                     }
 
-                    const previousChunkSize = chunkSize;
-                    chunkSize = Math.max(
-                        1,
-                        Math.floor(rangeSize / 2)
+                    const midpoint = Math.floor(
+                        (fromBlock + toBlock) / 2
                     );
 
-                    console.warn(
-                        "[Contracts] Reducing duration event scan range.",
-                        {
-                            fromBlock,
-                            toBlock,
-                            previousChunkSize,
-                            nextChunkSize: chunkSize,
-                            error: getRpcErrorMessage(error)
-                        }
-                    );
+                    const [left, right] = await Promise.all([
+                        fetchRange(fromBlock, midpoint),
+                        fetchRange(midpoint + 1, toBlock)
+                    ]);
 
+                    return left.concat(right);
+                }
+            }
+
+            for (let index = 0; index < ranges.length; index += concurrency) {
+                const batch = ranges.slice(index, index + concurrency);
+                const results = await Promise.all(
+                    batch.map(range =>
+                        fetchRange(range.fromBlock, range.toBlock)
+                    )
+                );
+
+                for (const logs of results) {
+                    allLogs.push(...logs);
+                }
+            }
+
+            const latestConfigurations = new Map();
+
+            for (const log of allLogs) {
+                const parsed = stakingInterface.parseLog({
+                    topics: log.topics,
+                    data: log.data
+                });
+
+                if (parsed?.name !== "DurationUpdated") {
                     continue;
                 }
 
-                for (const log of logs) {
-                    const parsed = stakingInterface.parseLog({
-                        topics: log.topics,
-                        data: log.data
-                    });
+                const duration = BigInt(
+                    parsed.args.duration ?? parsed.args[0]
+                );
 
-                    if (parsed?.name !== "DurationUpdated") {
-                        continue;
-                    }
-
-                    const duration = BigInt(
-                        parsed.args.duration ?? parsed.args[0]
-                    );
-
-                    if (duration <= 0n || duration > maximum) {
-                        continue;
-                    }
-
-                    const logIndex = Number(
-                        log.index ?? log.logIndex ?? 0
-                    );
-
-                    const current = latestConfigurations.get(
-                        duration.toString()
-                    );
-
-                    const isNewer = !current ||
-                        log.blockNumber > current.blockNumber ||
-                        (
-                            log.blockNumber === current.blockNumber &&
-                            logIndex > current.index
-                        );
-
-                    if (isNewer) {
-                        latestConfigurations.set(
-                            duration.toString(),
-                            {
-                                duration,
-                                blockNumber: log.blockNumber,
-                                index: logIndex
-                            }
-                        );
-                    }
+                if (duration <= 0n || duration > maximum) {
+                    continue;
                 }
 
-                fromBlock = toBlock + 1;
+                const logIndex = Number(
+                    log.index ?? log.logIndex ?? 0
+                );
+
+                const key = duration.toString();
+                const current = latestConfigurations.get(key);
+                const isNewer = !current ||
+                    log.blockNumber > current.blockNumber ||
+                    (
+                        log.blockNumber === current.blockNumber &&
+                        logIndex > current.index
+                    );
+
+                if (isNewer) {
+                    latestConfigurations.set(key, {
+                        duration,
+                        blockNumber: log.blockNumber,
+                        index: logIndex
+                    });
+                }
             }
+
+            const configurations = await Promise.all(
+                Array.from(latestConfigurations.values()).map(
+                    async item => ({
+                        item,
+                        configuration: await getDurationConfig(item.duration)
+                    })
+                )
+            );
 
             const durations = [];
 
-            for (const item of latestConfigurations.values()) {
-                const configuration = await getDurationConfig(
-                    item.duration
-                );
-
+            for (const { item, configuration } of configurations) {
                 if (!configuration.enabled) {
                     continue;
                 }
