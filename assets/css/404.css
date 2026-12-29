@@ -1,0 +1,193 @@
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/css/404.css
+ * Description: Styles the staking application's not-found page.
+ * ============================================================
+ */
+
+/* Base */
+:root {
+    color-scheme: dark;
+}
+
+html {
+    min-height: 100%;
+    background: #0c0914 !important;
+}
+
+body {
+    min-height: 100vh;
+    margin: 0;
+    background: #0c0914 !important;
+    color: #f5f0ff !important;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+body,
+main,
+.error-hero {
+    background-color: #0c0914;
+}
+
+main {
+    padding: 30px 0;
+    color: #f5f0ff;
+}
+
+/* Error page */
+.error-hero {
+    min-height: 65vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 80px 20px;
+    box-sizing: border-box;
+    background:
+        radial-gradient(
+            ellipse at 50% 0%,
+            rgba(91, 45, 139, 0.55) 0%,
+            rgba(35, 19, 55, 0.35) 35%,
+            #0c0914 75%
+        ) !important;
+}
+
+.error-content {
+    width: 100%;
+    max-width: 700px;
+    margin: auto;
+}
+
+.error-tag {
+    color: #c4a5fd;
+    letter-spacing: 4px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.error-code {
+    font-size: clamp(100px, 22vw, 190px);
+    font-weight: 900;
+    line-height: 1;
+    margin: 20px 0;
+    color: #c4a5fd;
+    text-shadow: 0 0 30px rgba(167, 139, 250, 0.3);
+}
+
+.error-title {
+    font-size: clamp(25px, 5vw, 38px);
+    margin-bottom: 18px;
+    color: #ffffff;
+}
+
+.error-message {
+    color: #b8aec9;
+    max-width: 550px;
+    margin: 0 auto 30px;
+    line-height: 1.8;
+}
+
+.error-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+/* Buttons */
+.error-button {
+    display: inline-block;
+    padding: 13px 26px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 14px;
+    transition: transform 0.2s ease, background 0.2s ease;
+    cursor: pointer;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+.error-button-primary {
+    background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+    color: #ffffff;
+    border: 1px solid #a78bfa;
+}
+
+.error-button-secondary {
+    background: rgba(255, 255, 255, 0.03);
+    color: #c4a5fd;
+    border: 1px solid #6d4a96;
+}
+
+.error-button:hover {
+    transform: translateY(-3px);
+}
+
+.error-button:focus-visible {
+    outline: 2px solid #c4a5fd;
+    outline-offset: 4px;
+}
+
+/* Information panel */
+.error-info {
+    max-width: 650px;
+    margin: 0 auto 30px;
+    padding: 28px;
+    box-sizing: border-box;
+    background: #171122 !important;
+    border: 1px solid #352548;
+    border-radius: 15px;
+    text-align: center;
+}
+
+.error-info h2 {
+    color: #c4a5fd;
+    font-size: 22px;
+    margin-bottom: 12px;
+}
+
+.error-info p {
+    color: #b8aec9;
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+    .error-hero {
+        min-height: 60vh;
+        padding: 60px 20px;
+    }
+
+    .error-code {
+        margin: 25px 0;
+    }
+
+    .error-info {
+        margin-left: 20px;
+        margin-right: 20px;
+    }
+
+    .error-actions {
+        flex-direction: column;
+    }
+
+    .error-button {
+        width: min(100%, 260px);
+        text-align: center;
+    }
+}
+
+/* Accessibility */
+@media (prefers-reduced-motion: reduce) {
+    .error-button {
+        transition: none;
+    }
+
+    .error-button:hover {
+        transform: none;
+    }
+}
