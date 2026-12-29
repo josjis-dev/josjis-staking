@@ -431,36 +431,29 @@ export async function loadDashboardData(
         walletAddress
     );
 
-    const overviewPromise = Promise.all([
+    await Promise.all([
         loadBalance(data, walletAddress),
         loadStakingStatus(data)
     ]);
 
-    const positionsPromise = (async () => {
-        try {
-            const summary = await loadDashboardPositions(
-                walletAddress,
-                startBlock
-            );
+    try {
+        const summary = await loadDashboardPositions(
+            walletAddress,
+            startBlock
+        );
 
-            applyPositionSummary(data, summary);
+        applyPositionSummary(data, summary);
 
-        } catch (error) {
-            data.positionError =
-                getErrorMessage(error) ||
-                "Unable to load staking positions.";
+    } catch (error) {
+        data.positionError =
+            getErrorMessage(error) ||
+            "Unable to load staking positions.";
 
-            console.error(
-                "[Dashboard] Position loading failed:",
-                error
-            );
-        }
-    })();
-
-    await Promise.all([
-        overviewPromise,
-        positionsPromise
-    ]);
+        console.error(
+            "[Dashboard] Position loading failed:",
+            error
+        );
+    }
 
     data.hasErrors = (
         !data.balanceLoaded ||
