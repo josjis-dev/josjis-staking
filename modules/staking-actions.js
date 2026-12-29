@@ -705,6 +705,8 @@ async function waitForTransaction(transaction) {
         }
     }
 
+    let rpcReceipt;
+
     try {
         const provider = await RPC.getHealthyProvider();
 
@@ -725,22 +727,17 @@ async function waitForTransaction(transaction) {
             );
         }
 
-        const receipt = await provider.waitForTransaction(
+        rpcReceipt = await provider.waitForTransaction(
             hash,
             CONFIG.transactionConfirmations,
             CONFIG.transactionTimeout
         );
 
-        if (!receipt) {
+        if (!rpcReceipt) {
             throw new Error(
                 "RPC transaction confirmation timed out."
             );
         }
-
-        return validateTransactionReceipt(
-            receipt,
-            hash
-        );
 
     } catch (rpcError) {
         const walletMessage = walletWaitError
@@ -755,6 +752,11 @@ async function waitForTransaction(transaction) {
             " Check the transaction hash before retrying."
         );
     }
+
+    return validateTransactionReceipt(
+        rpcReceipt,
+        hash
+    );
 }
 
 // ============================================================
