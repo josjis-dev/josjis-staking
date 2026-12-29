@@ -1,3 +1,28 @@
+/**
+ * ============================================================
+ * Project: josjis-staking
+ * File: assets/js/staking/app.js
+ * Description: Coordinates the staking application lifecycle.
+ *
+ * Responsibilities:
+ * - Initialize application controllers.
+ * - Coordinate wallet, contract, dashboard, and form operations.
+ * - Register application events and refresh behavior.
+ *
+ * Dependencies:
+ * - modules/config.js
+ * - modules/helpers.js
+ * - assets/js/staking controller and UI modules.
+ *
+ * Public API:
+ * - Application entry point; no public exports.
+ *
+ * Architecture:
+ * - ES Module
+ * - Application orchestration layer
+ * ============================================================
+ */
+
 import { CONFIG } from "../../../modules/config.js";
 
 import {
