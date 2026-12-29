@@ -4,6 +4,7 @@ josjis-staking/
 │       └── update-tree.yml
 ├── assets/
 │   ├── css/
+│   │   ├── 404.css
 │   │   └── staking.css
 │   └── js/
 │       ├── staking/
@@ -18,6 +19,7 @@ josjis-staking/
 │       │   ├── transaction-controller.js
 │       │   ├── ui.js
 │       │   └── wallet-controller.js
+│       ├── 404.js
 │       ├── shared-layout.js
 │       └── staking.js
 ├── modules/
