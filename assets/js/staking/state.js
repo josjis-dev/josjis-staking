@@ -10,7 +10,7 @@
  * - Provide state references to staking controllers.
  *
  * Dependencies:
- * - Browser DOM APIs.
+ * - No external module dependencies.
  *
  * Public API:
  * - state
