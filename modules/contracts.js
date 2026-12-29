@@ -72,6 +72,8 @@ import {
     RPC
 } from "https://code.josjis.dev/core/public/rpc.js";
 
+import { readWithProvider } from "./read-provider.js";
+
 import {
     Token
 } from "https://code.josjis.dev/core/public/token.js";
@@ -408,7 +410,7 @@ async function readStaking(callback) {
         );
     }
 
-    return RPC.rpcRequest(async provider => {
+    return readWithProvider(async provider => {
         await assertConfiguredNetwork(provider);
 
         const stakingContract = new Contract(
@@ -882,12 +884,19 @@ export async function getJJSBalance(walletAddress) {
     return readWithLabel(
         "JJS balanceOf()",
         async () => {
-            const result = await Token.getTokenBalance(
-                "JJS",
-                address
-            );
+            return readWithProvider(async provider => {
+                await assertConfiguredNetwork(provider);
 
-            return extractRawAmount(result);
+                const tokenContract = Token.getTokenContract(
+                    "JJS",
+                    provider
+                );
+
+                return validateBigIntResult(
+                    await tokenContract.balanceOf(address),
+                    "JJS balance"
+                );
+            });
         }
     );
 }
@@ -902,13 +911,22 @@ export async function getJJSAllowance(walletAddress) {
     return readWithLabel(
         "JJS allowance()",
         async () => {
-            const result = await Token.getAllowance(
-                "JJS",
-                address,
-                CONFIG.stakingAddress
-            );
+            return readWithProvider(async provider => {
+                await assertConfiguredNetwork(provider);
 
-            return extractRawAmount(result);
+                const tokenContract = Token.getTokenContract(
+                    "JJS",
+                    provider
+                );
+
+                return validateBigIntResult(
+                    await tokenContract.allowance(
+                        address,
+                        CONFIG.stakingAddress
+                    ),
+                    "JJS allowance"
+                );
+            });
         }
     );
 }
