@@ -676,24 +676,52 @@ export async function getEnabledDurations() {
             const topic = durationUpdatedEvent.topicHash;
             const latestConfigurations = new Map();
 
-            for (
-                let fromBlock = CONFIG.deploymentBlock;
-                fromBlock <= latestBlock;
-                fromBlock += DURATION_LOG_CHUNK_SIZE
-            ) {
+            let fromBlock = CONFIG.deploymentBlock;
+            let chunkSize = DURATION_LOG_CHUNK_SIZE;
+
+            while (fromBlock <= latestBlock) {
                 const toBlock = Math.min(
-                    fromBlock + DURATION_LOG_CHUNK_SIZE - 1,
+                    fromBlock + chunkSize - 1,
                     latestBlock
                 );
 
-                const logs = await RPC.rpcRequest(provider =>
-                    provider.getLogs({
-                        address: CONFIG.stakingAddress,
-                        fromBlock,
-                        toBlock,
-                        topics: [topic]
-                    })
-                );
+                let logs;
+
+                try {
+                    logs = await RPC.rpcRequest(provider =>
+                        provider.getLogs({
+                            address: CONFIG.stakingAddress,
+                            fromBlock,
+                            toBlock,
+                            topics: [topic]
+                        })
+                    );
+                } catch (error) {
+                    const rangeSize = toBlock - fromBlock + 1;
+
+                    if (rangeSize <= 1) {
+                        throw error;
+                    }
+
+                    const previousChunkSize = chunkSize;
+                    chunkSize = Math.max(
+                        1,
+                        Math.floor(rangeSize / 2)
+                    );
+
+                    console.warn(
+                        "[Contracts] Reducing duration event scan range.",
+                        {
+                            fromBlock,
+                            toBlock,
+                            previousChunkSize,
+                            nextChunkSize: chunkSize,
+                            error: getRpcErrorMessage(error)
+                        }
+                    );
+
+                    continue;
+                }
 
                 for (const log of logs) {
                     const parsed = stakingInterface.parseLog({
@@ -713,6 +741,10 @@ export async function getEnabledDurations() {
                         continue;
                     }
 
+                    const logIndex = Number(
+                        log.index ?? log.logIndex ?? 0
+                    );
+
                     const current = latestConfigurations.get(
                         duration.toString()
                     );
@@ -721,7 +753,7 @@ export async function getEnabledDurations() {
                         log.blockNumber > current.blockNumber ||
                         (
                             log.blockNumber === current.blockNumber &&
-                            log.index > current.index
+                            logIndex > current.index
                         );
 
                     if (isNewer) {
@@ -730,11 +762,13 @@ export async function getEnabledDurations() {
                             {
                                 duration,
                                 blockNumber: log.blockNumber,
-                                index: log.index
+                                index: logIndex
                             }
                         );
                     }
                 }
+
+                fromBlock = toBlock + 1;
             }
 
             const durations = [];
