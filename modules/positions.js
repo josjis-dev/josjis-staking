@@ -73,15 +73,7 @@ import {
 // SCAN CONFIGURATION
 // ============================================================
 
-const MAX_POSITION_BATCH_SIZE = 5;
-
-const POSITION_BATCH_SIZE = Math.max(
-    1,
-    Math.min(
-        MAX_POSITION_BATCH_SIZE,
-        Number(CONFIG.positionBatchSize) || 3
-    )
-);
+const POSITION_BATCH_SIZE = 1;
 
 const DEFAULT_FROM_BLOCK = Number(
     CONFIG.deploymentBlock
@@ -634,46 +626,22 @@ async function processInBatches(
     const results = [];
     const errors = [];
 
-    for (
-        let index = 0;
-        index < items.length;
-        index += batchSize
-    ) {
-        const batch = items.slice(
-            index,
-            index + batchSize
-        );
+    for (let index = 0; index < items.length; index++) {
+        const item = items[index];
 
-        const batchResults =
-            await Promise.allSettled(
-                batch.map(item =>
-                    callback(item)
-                )
-            );
-
-        for (
-            let i = 0;
-            i < batchResults.length;
-            i++
-        ) {
-            const result = batchResults[i];
-
-            if (result.status === "fulfilled") {
-                results.push(result.value);
-            } else {
-                errors.push({
-                    item: String(batch[i]),
-                    error: result.reason
-                });
-            }
+        try {
+            const result = await callback(item);
+            results.push(result);
+        } catch (error) {
+            errors.push({
+                item: String(item),
+                error
+            });
         }
 
         if (typeof onProgress === "function") {
             onProgress({
-                completed: Math.min(
-                    index + batch.length,
-                    items.length
-                ),
+                completed: index + 1,
                 total: items.length,
                 errors: errors.length
             });
@@ -682,9 +650,7 @@ async function processInBatches(
 
     if (errors.length > 0) {
         const details = errors.map(item => {
-            const message =
-                getErrorMessage(item.error);
-
+            const message = getErrorMessage(item.error);
             return `Position ${item.item}: ${message}`;
         });
 
