@@ -657,10 +657,12 @@ export async function getEnabledDurations() {
     return readWithLabel(
         "Enabled staking durations",
         async () => {
-            const [latestBlock, maxDuration] = await Promise.all([
-                readWithProvider(provider => provider.getBlockNumber()),
-                readStaking(contract => contract.MAX_DURATION())
-            ]);
+            const latestBlock = await readWithProvider(
+                provider => provider.getBlockNumber()
+            );
+            const maxDuration = await readStaking(
+                contract => contract.MAX_DURATION()
+            );
 
             const maximum = validateBigIntResult(
                 maxDuration,
@@ -801,16 +803,16 @@ export async function getEnabledDurations() {
                 }
             }
 
-            const configurations = await Promise.all(
-                Array.from(latestConfigurations.values()).map(
-                    async item => ({
-                        item,
-                        configuration: await getDurationConfig(
-                            item.duration
-                        )
-                    })
-                )
-            );
+            const configurations = [];
+
+            for (const item of latestConfigurations.values()) {
+                configurations.push({
+                    item,
+                    configuration: await getDurationConfig(
+                        item.duration
+                    )
+                });
+            }
 
             const durations = [];
 
