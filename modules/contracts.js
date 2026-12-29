@@ -712,7 +712,11 @@ export async function getEnabledDurations() {
                         })
                     );
                 } catch (error) {
-                    if (fromBlock >= toBlock) {
+                    const message = getRpcErrorMessage(error);
+                    const isRangeLimitError =
+                        /block range.{0,40}(exceed|limit|large|max)|range.{0,40}(too large|exceed|limit)|too many (results|logs)|maximum.{0,30}(block|range|result)/i.test(message);
+
+                    if (!isRangeLimitError || fromBlock >= toBlock) {
                         throw error;
                     }
 
