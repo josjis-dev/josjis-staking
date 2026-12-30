@@ -42,6 +42,7 @@ josjis-staking/
 │   └── staking-test.js
 ├── 404.html
 ├── CNAME
+├── googledf2d0e38f864d907 (4).html
 ├── index.html
 ├── index.js
 └── README.md
