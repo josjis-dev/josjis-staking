@@ -80,13 +80,8 @@ import {
 } from "https://code.josjis.dev/core/public/token.js";
 
 import {
-    Transaction
-} from "https://code.josjis.dev/core/public/transaction.js";
-
-import {
-    getSignerContracts,
-    getWalletProvider
-} from "./wallet.js";
+    requestWalletBroker
+} from "../assets/js/wallet-bridge.js";
 
 // ============================================================
 // 3. INITIALIZATION
@@ -560,78 +555,31 @@ async function checkContractCode(address, label) {
 // 7. WALLET VALIDATION
 // ============================================================
 
-async function validateWalletContext(
-    expectedAddress = null
-) {
-    const walletProvider = getWalletProvider();
-
-    if (
-        !walletProvider ||
-        typeof walletProvider.request !== "function"
-    ) {
-        throw new Error(
-            "Wallet provider is unavailable. Reconnect your wallet."
-        );
+async function validateWalletContext(expectedAddress = null) {
+    const session = await requestWalletBroker("getSession");
+    if (!session?.connected || !session.address) {
+        throw new Error("Connect your wallet through the JosJis wallet first.");
     }
-
-    const [
-        chainId,
-        accounts
-    ] = await Promise.all([
-        walletProvider.request({
-            method: "eth_chainId"
-        }),
-        walletProvider.request({
-            method: "eth_accounts"
-        })
-    ]);
-
-    let actualChainId;
-
-    try {
-        actualChainId = Number(
-            BigInt(chainId)
-        );
-    } catch {
-        throw new Error(
-            "Wallet returned an invalid network ID."
-        );
+    const address = validateWalletAddress(session.address);
+    const actualChainId = Number(session.chainId);
+    if (!Number.isSafeInteger(actualChainId) || actualChainId <= 0) {
+        throw new Error("Wallet returned an invalid network ID.");
     }
-
-    if (actualChainId !== CHAIN_ID) {
-        throw new Error(
-            "Wallet is not connected to the configured network."
-        );
+    if (actualChainId !== CHAIN_ID || session.correctNetwork !== true) {
+        throw new Error("Wallet is not connected to the configured network.");
     }
-
-    if (
-        !Array.isArray(accounts) ||
-        accounts.length === 0
-    ) {
-        throw new Error(
-            "No connected wallet account found."
-        );
+    if (expectedAddress && address.toLowerCase() !== expectedAddress.toLowerCase()) {
+        throw new Error("Wallet account changed. Please reconnect your wallet.");
     }
+    return { address, chainId: actualChainId };
+}
 
-    const address = validateWalletAddress(
-        accounts[0]
-    );
-
-    if (
-        expectedAddress &&
-        address.toLowerCase() !==
-        expectedAddress.toLowerCase()
-    ) {
-        throw new Error(
-            "Wallet account changed. Please reconnect your wallet."
-        );
-    }
-
-    return {
-        provider: walletProvider,
-        address,
-        chainId: actualChainId
-    };
+async function sendBrokerTransaction(to, data, expectedAddress) {
+    await validateWalletContext(expectedAddress);
+    const result = await requestWalletBroker("sendTransaction", {
+        transaction: { to, data, value: "0x0", chainId: CHAIN_ID }
+    });
+    return { hash: validateTransactionHash(result?.hash) };
 }
 
 // ============================================================
@@ -669,7 +617,7 @@ function validateTransactionReceipt(receipt, hash) {
 
 async function waitForTransaction(transaction) {
     const hash = validateTransactionHash(
-        transaction?.hash
+        typeof transaction === "string" ? transaction : transaction?.hash
     );
 
     let walletReceipt = null;
@@ -796,26 +744,10 @@ export async function getJJSWalletStatus() {
     let stage = "START";
 
     try {
-        stage = "GET_SIGNER";
-
-        const {
-            signer,
-            address
-        } = await getSignerContracts();
-
-        if (!signer || !address) {
-            throw new Error(
-                "Wallet signer is unavailable."
-            );
-        }
-
-        validateWalletAddress(address);
-
         stage = "VALIDATE_WALLET";
-
-        const wallet = await validateWalletContext(
-            address
-        );
+        const wallet = await validateWalletContext();
+        const address = wallet.address;
+        validateWalletAddress(address);
 
         stage = "VALIDATE_READ_NETWORK";
 
@@ -885,22 +817,8 @@ export async function approveJJS(amount) {
     try {
         const parsedAmount = validateAmount(amount);
 
-        stage = "GET_SIGNER";
-
-        const {
-            signer,
-            address
-        } = await getSignerContracts();
-
-        if (!signer || !address) {
-            throw new Error(
-                "Wallet signer is unavailable."
-            );
-        }
-
         stage = "VALIDATE_WALLET";
-
-        await validateWalletContext(address);
+        const { address } = await validateWalletContext();
 
         stage = "VALIDATE_READ_NETWORK";
 
@@ -962,12 +880,11 @@ export async function approveJJS(amount) {
 
         stage = "SEND_APPROVAL";
 
-        const transaction =
-            await Transaction.approveToken(
-                "JJS",
-                CONFIG.stakingAddress,
-                amount
-            );
+        const transaction = await sendBrokerTransaction(
+            CONFIG.tokenAddress,
+            approveData,
+            address
+        );
 
         stage = "WAIT_APPROVAL_CONFIRMATION";
 
@@ -1047,22 +964,8 @@ export async function stakeJJS(amount, duration) {
         const parsedAmount = validateAmount(amount);
         const parsedDuration = validateDuration(duration);
 
-        stage = "GET_SIGNER";
-
-        const {
-            stakingContract,
-            address
-        } = await getSignerContracts();
-
-        if (!stakingContract || !address) {
-            throw new Error(
-                "Staking contract or wallet is unavailable."
-            );
-        }
-
         stage = "VALIDATE_WALLET";
-
-        await validateWalletContext(address);
+        const { address } = await validateWalletContext();
 
         stage = "VALIDATE_READ_NETWORK";
 
@@ -1111,9 +1014,14 @@ export async function stakeJJS(amount, duration) {
 
         stage = "SEND_STAKE_TRANSACTION";
 
-        const transaction = await stakingContract.stake(
-            parsedAmount,
-            parsedDuration
+        const stakeData = stakingInterface.encodeFunctionData(
+            "stake",
+            [parsedAmount, parsedDuration]
+        );
+        const transaction = await sendBrokerTransaction(
+            CONFIG.stakingAddress,
+            stakeData,
+            address
         );
 
         stage = "WAIT_STAKE_CONFIRMATION";
@@ -1227,22 +1135,8 @@ export async function withdrawPrincipal(positionId) {
     try {
         const id = validatePositionId(positionId);
 
-        stage = "GET_SIGNER";
-
-        const {
-            stakingContract,
-            address
-        } = await getSignerContracts();
-
-        if (!stakingContract || !address) {
-            throw new Error(
-                "Staking contract or wallet is unavailable."
-            );
-        }
-
         stage = "VALIDATE_WALLET";
-
-        await validateWalletContext(address);
+        const { address } = await validateWalletContext();
 
         stage = "VALIDATE_READ_NETWORK";
 
@@ -1283,8 +1177,15 @@ export async function withdrawPrincipal(positionId) {
 
         stage = "SEND_WITHDRAW_TRANSACTION";
 
-        const transaction =
-            await stakingContract.withdrawPrincipal(id);
+        const withdrawData = stakingInterface.encodeFunctionData(
+            "withdrawPrincipal",
+            [id]
+        );
+        const transaction = await sendBrokerTransaction(
+            CONFIG.stakingAddress,
+            withdrawData,
+            address
+        );
 
         stage = "WAIT_WITHDRAW_CONFIRMATION";
 
@@ -1318,22 +1219,8 @@ export async function claimReward(positionId) {
     try {
         const id = validatePositionId(positionId);
 
-        stage = "GET_SIGNER";
-
-        const {
-            stakingContract,
-            address
-        } = await getSignerContracts();
-
-        if (!stakingContract || !address) {
-            throw new Error(
-                "Staking contract or wallet is unavailable."
-            );
-        }
-
         stage = "VALIDATE_WALLET";
-
-        await validateWalletContext(address);
+        const { address } = await validateWalletContext();
 
         stage = "VALIDATE_READ_NETWORK";
 
@@ -1370,8 +1257,15 @@ export async function claimReward(positionId) {
 
         stage = "SEND_CLAIM_TRANSACTION";
 
-        const transaction =
-            await stakingContract.claimReward(id);
+        const claimData = stakingInterface.encodeFunctionData(
+            "claimReward",
+            [id]
+        );
+        const transaction = await sendBrokerTransaction(
+            CONFIG.stakingAddress,
+            claimData,
+            address
+        );
 
         stage = "WAIT_CLAIM_CONFIRMATION";
 
