@@ -27,10 +27,6 @@
  * - Staking application layer
  * ============================================================
  */
-import {
-    AppKit
-} from "https://code.josjis.dev/core/public/appkit.js";
-
 import { CONFIG } from "../../../modules/config.js";
 
 import {
@@ -39,17 +35,13 @@ import {
 } from "../../../modules/helpers.js";
 
 import {
-    getWalletSigner,
-    getWalletProvider
-} from "../../../modules/wallet.js";
-
-import {
     approveJJS,
     stakeJJS,
     withdrawPrincipal,
     claimReward
 } from "../../../modules/staking-actions.js";
 
+import { requestWalletBroker } from "../wallet-bridge.js";
 import { elements } from "./dom.js";
 import { state } from "./state.js";
 
@@ -97,15 +89,6 @@ export function createTransactionController({
         }
 
         if (
-            !state.providerReady ||
-            !state.walletProvider
-        ) {
-            throw new Error(
-                "Transaction provider is unavailable. Reconnect your wallet."
-            );
-        }
-
-        if (
             Number(state.chainId) !==
             Number(CONFIG.chainId)
         ) {
@@ -129,82 +112,15 @@ export function createTransactionController({
             );
         }
 
-        const expectedAddress =
-            state.walletAddress;
-
-        const provider =
-            getWalletProvider();
-
-        if (!provider) {
-            throw new Error(
-                "Wallet provider is unavailable."
-            );
-        }
-
-        const signer =
-            await getWalletSigner();
-
+        const expectedAddress = state.walletAddress;
+        const session = await requestWalletBroker("getSession");
         if (
-            !signer ||
-            typeof signer.getAddress !== "function"
-        ) {
-            throw new Error(
-                "Wallet signer is unavailable."
-            );
-        }
-
-        const signerAddress =
-            await signer.getAddress();
-
-        if (
-            !signerAddress ||
-            signerAddress.toLowerCase() !==
-                expectedAddress.toLowerCase()
-        ) {
-            throw new Error(
-                "Wallet signer does not match the connected account."
-            );
-        }
-
-        if (!validateActiveWallet(signerAddress)) {
-            throw new Error(
-                "Connected wallet has changed."
-            );
-        }
-
-        if (
-            !AppKit?.modal ||
-            typeof AppKit.modal.getAddress !== "function" ||
-            typeof AppKit.modal.getChainId !== "function"
-        ) {
-            throw new Error(
-                "Wallet session information is unavailable."
-            );
-        }
-
-        const latestAddress =
-            AppKit.modal.getAddress();
-
-        const latestChainId =
-            Number(AppKit.modal.getChainId());
-
-        if (
-            !latestAddress ||
-            latestAddress.toLowerCase() !==
-                expectedAddress.toLowerCase()
-        ) {
-            throw new Error(
-                "Wallet account changed. Please reconnect your wallet."
-            );
-        }
-
-        if (
-            latestChainId !==
-            Number(CONFIG.chainId)
-        ) {
-            throw new Error(
-                "Please switch your wallet to the configured network."
-            );
+            !session?.connected ||
+            typeof session.address !== "string" ||
+            session.address.toLowerCase() !== expectedAddress.toLowerCase()
+        ) throw new Error("Wallet account changed. Please reconnect your wallet.");
+        if (Number(session.chainId) !== Number(CONFIG.chainId) || session.correctNetwork !== true) {
+            throw new Error("Please switch your wallet to the configured network.");
         }
 
         if (!validateActiveWallet(expectedAddress)) {
@@ -213,11 +129,7 @@ export function createTransactionController({
             );
         }
 
-        return {
-            address: expectedAddress,
-            signer,
-            provider
-        };
+        return { address: expectedAddress };
     }
 
     async function handleStake() {
