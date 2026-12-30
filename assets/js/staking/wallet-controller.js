@@ -33,19 +33,6 @@
 import { CONFIG } from "../../../modules/config.js";
 import { getErrorMessage } from "../../../modules/helpers.js";
 
-import {
-    getWalletSigner,
-    getWalletProvider,
-    getWalletSession,
-    createBrowserProvider,
-    initializeWalletListeners,
-    clearWalletSession
-} from "../../../modules/wallet.js";
-
-import {
-    AppKit
-} from "https://code.josjis.dev/core/public/appkit.js";
-
 import { requestWalletBroker } from "../wallet-bridge.js";
 import { elements } from "./dom.js";
 import { state, control } from "./state.js";
@@ -84,8 +71,7 @@ function setWalletState({
 
     state.providerReady = Boolean(
         walletConnected &&
-        providerReady &&
-        provider
+        providerReady
     );
 
     state.chainId = walletConnected &&
