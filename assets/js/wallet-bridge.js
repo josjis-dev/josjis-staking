@@ -10,6 +10,14 @@ import {
 let activeBridge = null;
 let activeCleanup = null;
 
+export function requestWalletBroker(method, params = {}) {
+    if (!activeBridge) {
+        throw new Error("Central wallet bridge is not initialized.");
+    }
+
+    return activeBridge.ready.then(() => activeBridge.request(method, params));
+}
+
 export function startCrossOriginWalletSync() {
     if (activeCleanup) {
         return activeCleanup;
